@@ -24,14 +24,10 @@ jobs:
       - run: pnpm install --frozen-lockfile --strict-peer-dependencies
       - run: pnpm format:check
       - run: pnpm check:auth-patches
-      - name: typecheck
-        run: pnpm --filter @palladian/notes-core --filter @palladian/notes-backend --filter @palladian/notes --filter @palladian/notes-edge typecheck
+      - run: pnpm typecheck
       # One package at a time: a job gets three CPUs.
-      - name: test
-        run: pnpm --workspace-concurrency 1 --filter @palladian/notes-core --filter @palladian/notes-backend --filter @palladian/notes --filter @palladian/notes-edge test
-      # The Worker serves the built app, so its dry run needs the app first.
-      - run: pnpm --filter @palladian/notes build
-      - run: pnpm --filter @palladian/notes-edge check:bundle
+      - run: pnpm test
+      # The Worker's dry run serves the built app, so one script does both.
+      - run: pnpm build
       - run: pnpm --filter @palladian/notes exec playwright install --with-deps chromium webkit
-      - run: pnpm --filter @palladian/notes test:browser
-      - run: pnpm --filter @palladian/notes test:offline
+      - run: pnpm test:browser

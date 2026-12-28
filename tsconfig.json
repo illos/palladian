@@ -16,14 +16,6 @@
     "skipLibCheck": false,
     "allowImportingTsExtensions": true,
     "noEmit": true,
-    "types": ["node", "vite/client"]
-  },
-  "include": [
-    "apps/web/vite.config.ts",
-    "packages/**/*.ts",
-    "packages/**/*.tsx",
-    "playwright.config.ts",
-    "tests/browser/**/*.ts",
-    "tests/types/**/*.ts"
-  ]
+    "types": ["node", "bun"]
+  }
 }

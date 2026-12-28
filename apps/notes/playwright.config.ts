@@ -1,5 +1,4 @@
 import { defineConfig, devices } from "@playwright/test";
-import { fileURLToPath } from "node:url";
 
 /**
  * Fixes for exact moments, found in review and named for the round ("R1 F3:").
@@ -28,9 +27,8 @@ export default defineConfig({
   reporter: "list",
   use: { baseURL: "http://localhost:5178", trace: "off" },
   webServer: {
-    command: "pnpm exec vite --config apps/notes/vite.config.ts",
+    command: "pnpm exec vite",
     url: "http://localhost:5178",
-    cwd: fileURLToPath(new URL("../..", import.meta.url)),
     reuseExistingServer: false,
   },
   projects: [

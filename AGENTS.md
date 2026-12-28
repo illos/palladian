@@ -8,7 +8,7 @@ The lab's global rules apply. This file holds only what is specific to this proj
 
 A notes app in production at `notes.parabolic.studio`, holding real notes. Convex Cloud is the backend, Cloudflare serves the app, files and MCP. The look and feel to match is Deltos, the owner's earlier notes app.
 
-Work only in `apps/notes`, `apps/notes-backend`, `apps/notes-edge` and `packages/notes-core`. The other folders are a shelved platform waiting to be removed.
+Work only in `apps/notes`, `apps/notes-backend`, `apps/notes-edge` and `packages/notes-core`.
 
 ## Always
 
@@ -39,4 +39,4 @@ Work only in `apps/notes`, `apps/notes-backend`, `apps/notes-edge` and `packages
 - `patches/` holds local fixes to three auth libraries. Upgrading one means redoing its patch.
 - One worker at a time in `cache.ts`, `live.ts`, `channel.ts` and `session.ts` under `apps/notes/src`.
 
-Last verified: 2026-12-27
+Last verified: 2026-12-28

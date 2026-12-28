@@ -32,12 +32,6 @@ importers:
         specifier: 19.3.0
         version: 19.3.0(react@19.3.0)
     devDependencies:
-      '@babel/parser':
-        specifier: 8.0.4
-        version: 8.0.4
-      '@cloudflare/workers-types':
-        specifier: 5.20260908.1
-        version: 5.20260908.1
       '@playwright/test':
         specifier: 1.63.0
         version: 1.63.0
@@ -53,24 +47,12 @@ importers:
       '@types/react-dom':
         specifier: 19.2.3
         version: 19.2.3(@types/react@19.2.14)
-      '@vitejs/plugin-react':
-        specifier: 6.1.1
-        version: 6.1.1(vite@8.2.2(@types/node@26.4.0)(esbuild@0.28.1))
       prettier:
         specifier: 3.9.6
         version: 3.9.6
       typescript:
         specifier: 7.0.2
         version: 7.0.2
-      undici-types:
-        specifier: 7.16.0
-        version: 7.16.0
-      vite:
-        specifier: 8.2.2
-        version: 8.2.2(@types/node@26.4.0)(esbuild@0.28.1)
-      wrangler:
-        specifier: 4.130.0
-        version: 4.130.0(@cloudflare/workers-types@5.20260908.1)(@types/node@26.4.0)
 
   apps/notes:
     dependencies:
@@ -252,12 +234,6 @@ importers:
         specifier: 4.130.0
         version: 4.130.0(@cloudflare/workers-types@5.20260908.1)(@types/node@26.4.0)
 
-  apps/web: {}
-
-  packages/app-sdk: {}
-
-  packages/contracts: {}
-
   packages/notes-core:
     dependencies:
       markdown-it:
@@ -289,73 +265,7 @@ importers:
         specifier: 7.0.2
         version: 7.0.2
 
-  packages/ui: {}
-
-  spikes/auth:
-    dependencies:
-      '@convex-dev/better-auth':
-        specifier: 0.12.5
-        version: 0.12.5(patch_hash=4cdeb67452d6ccdc63a77801df78c25b10651e2a4df42312359b8f1e49ab1e5c)(@standard-schema/spec@1.1.0)(better-auth@1.6.30(patch_hash=8a91f0f69bc3b84dae0e5398339a49bcb56bb7a7e936cdbd505a089fee69729b)(@cloudflare/workers-types@5.20260908.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(convex@1.45.0(react@19.3.0))(react@19.3.0)(typescript@7.0.2)
-      better-auth:
-        specifier: 1.6.30
-        version: 1.6.30(patch_hash=8a91f0f69bc3b84dae0e5398339a49bcb56bb7a7e936cdbd505a089fee69729b)(@cloudflare/workers-types@5.20260908.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.0.4(@edge-runtime/vm@5.0.0)(@types/node@26.4.0)(vite@8.2.2(@types/node@26.4.0)(esbuild@0.28.1)))
-      convex:
-        specifier: 1.45.0
-        version: 1.45.0(react@19.3.0)
-    devDependencies:
-      '@types/node':
-        specifier: 26.4.0
-        version: 26.4.0
-
-  spikes/notes-services:
-    dependencies:
-      '@convex-dev/better-auth':
-        specifier: 0.12.5
-        version: 0.12.5(patch_hash=4cdeb67452d6ccdc63a77801df78c25b10651e2a4df42312359b8f1e49ab1e5c)(@standard-schema/spec@1.1.0)(better-auth@1.6.30(patch_hash=8a91f0f69bc3b84dae0e5398339a49bcb56bb7a7e936cdbd505a089fee69729b)(@cloudflare/workers-types@5.20260908.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(convex@1.45.0(react@19.3.0))(react@19.3.0)(typescript@7.0.2)
-      '@convex-dev/prosemirror-sync':
-        specifier: 0.2.6
-        version: 0.2.6(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(convex@1.45.0(react@19.3.0))(decode-named-character-reference@1.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      better-auth:
-        specifier: 1.6.30
-        version: 1.6.30(patch_hash=8a91f0f69bc3b84dae0e5398339a49bcb56bb7a7e936cdbd505a089fee69729b)(@cloudflare/workers-types@5.20260908.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.0.4(@edge-runtime/vm@5.0.0)(@types/node@26.4.0)(vite@8.2.2(@types/node@26.4.0)(esbuild@0.28.1)))
-      convex:
-        specifier: 1.45.0
-        version: 1.45.0(react@19.3.0)
-      prosemirror-model:
-        specifier: 1.25.12
-        version: 1.25.12
-      prosemirror-state:
-        specifier: 1.4.4
-        version: 1.4.4
-      prosemirror-transform:
-        specifier: 1.12.2
-        version: 1.12.2
-    devDependencies:
-      '@types/bun':
-        specifier: 1.4.2
-        version: 1.4.2
-      '@types/node':
-        specifier: 26.4.0
-        version: 26.4.0
-
 packages:
-
-  '@babel/helper-string-parser@8.0.0':
-    resolution: {integrity: sha512-6mJgmFFFIIO82vvoLt9XtRC7/TkzXfts1t/SpRX4IHSzMgqoPYCWesVu1udUPUWioAE/2fcG6WuI8zrkE1gwrg==}
-    engines: {node: ^22.18.0 || >=24.11.0}
-
-  '@babel/helper-validator-identifier@8.0.4':
-    resolution: {integrity: sha512-4wFaiLd0bVo4cIoTXI3zKI038NIWE/cr3jvBjejOVYVxV/m8Ltav1USiGzG1fmS5J2RhgEOgXNNK46cRPnRsrg==}
-    engines: {node: ^22.18.0 || >=24.11.0}
-
-  '@babel/parser@8.0.4':
-    resolution: {integrity: sha512-srpptsAkEbbNIC/q8nT7o+m6CQe8CJUTV/t7MYc9NnWlgYVtHOb7JH6SorxMhN0kuRJjVqXbKClG6xSbPtzz+g==}
-    engines: {node: ^22.18.0 || >=24.11.0}
-    hasBin: true
-
-  '@babel/types@8.0.4':
-    resolution: {integrity: sha512-eY+Yn3dCqTGmyiq2QRU66lA5FL8lqqqvecHt0fF3uHONIa7ToYsaCiWV8lOKqAs0Rb2SjixiKFROngnulPtt2g==}
-    engines: {node: ^22.18.0 || >=24.11.0}
 
   '@better-auth/core@1.6.30':
     resolution: {integrity: sha512-Xhe7D7Zdms8FaVbdT1brYqo8biZiMEF1GIzrelhXYP4skth52RjHrW5X9HyuwIm51rOd0dmXN9IL27UMIazpkg==}
@@ -504,25 +414,6 @@ packages:
       better-auth: '>=1.6.11 <1.7.0'
       convex: ^1.25.0
       react: ^18.3.1 || ^19.0.0
-
-  '@convex-dev/prosemirror-sync@0.2.6':
-    resolution: {integrity: sha512-fCQQUesVrkyXUv6cXOOtXx/XHVZuOqZNuHGuk8+gYYIG4AOzDl6dSmZItexkeXdO2kwJQFBECmKEb4Il4mgJHw==}
-    peerDependencies:
-      '@blocknote/core': '>=0.31.0 <=1.0.0'
-      '@blocknote/mantine': '>=0.31.0 <=1.0.0'
-      '@blocknote/react': '>=0.31.0 <=1.0.0'
-      '@tiptap/core': ^2.7.0 || ^3.10.7
-      convex: ^1.24.8
-      decode-named-character-reference: ^1.3.0
-      react: ^18.3.1 || ^19.0.0
-      react-dom: ^18.3.1 || ^19.0.0
-    peerDependenciesMeta:
-      '@blocknote/core':
-        optional: true
-      '@blocknote/mantine':
-        optional: true
-      '@blocknote/react':
-        optional: true
 
   '@cspotcode/source-map-support@0.8.1':
     resolution: {integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==}
@@ -1315,14 +1206,6 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
-  '@tiptap/core@3.31.3':
-    resolution: {integrity: sha512-Cz50pvciQrxdSxgTkHOVz0uD0Yl/8Xt0QatGD6ILm47jW8EzyHR9RkUGs/D5IqzXKuVPntfw1ttaT926vXfiRg==}
-    peerDependencies:
-      '@tiptap/pm': 3.31.3
-
-  '@tiptap/pm@3.31.3':
-    resolution: {integrity: sha512-sZime0SWsz/k62W2WvHx5Ig7G2h7kVhrrmnqy+wEgIHfDwEfOlelRjaWCiBCFlF7dxGUntJusCh9FxlLhni0Ag==}
-
   '@types/bun@1.4.2':
     resolution: {integrity: sha512-GimotNn7+ZV0uVArItBbriZsR1oNf0+WTzPkdcFrzShI7k2norL0uzEaJT8T33dWr7O/c9ZDuAFQrctKCi72oQ==}
 
@@ -1596,9 +1479,6 @@ packages:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
     engines: {node: '>=18'}
 
-  character-entities@2.0.2:
-    resolution: {integrity: sha512-shx7oQ0Awen/BRIdkjkvz54PnEEI/EjwXDSIZp86/KKdbafHh1Df/RYGBhn4hbe2+uKC9FnT5UCEdyPz3ai9hQ==}
-
   common-tags@1.8.2:
     resolution: {integrity: sha512-gk/Z852D2Wtb//0I+kRFNKKE9dIIVirjoqPoA1wJU+XePVXZfGeBpk45+A1rKO4Q43prqWBNY/MiIeRLbPWUaA==}
     engines: {node: '>=4.0.0'}
@@ -1659,9 +1539,6 @@ packages:
 
   csstype@3.2.3:
     resolution: {integrity: sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==}
-
-  decode-named-character-reference@1.3.0:
-    resolution: {integrity: sha512-GtpQYB283KrPp6nRw50q3U9/VfOutZOe103qlN7BPP6Ad27xYnOIWv4lPzo8HCAL+mMZofJ9KEy30fq6MfaK6Q==}
 
   defu@6.1.7:
     resolution: {integrity: sha512-7z22QmUWiQ/2d0KkdYmANbRUVABpZ9SNYyH5vx6PZ+nE5bcC0l7uFvEfHlyld/HcGBFTL536ClDt3DEcSlEJAQ==}
@@ -1891,20 +1768,11 @@ packages:
     engines: {node: '>=14'}
     hasBin: true
 
-  prosemirror-changeset@2.4.4:
-    resolution: {integrity: sha512-Gyuz9jYdrAeA9I7AholyOes9KUmv/lEwsC5O9s5xF5VB3EgTPsXMGUxz4+H1B+wKVPdZbvRcg1Cp3x8qX+8ofA==}
-
   prosemirror-collab@1.3.1:
     resolution: {integrity: sha512-4SnynYR9TTYaQVXd/ieUvsVV4PDMBzrq2xPUWutHivDuOshZXqQ5rGbZM84HEaXKbLdItse7weMGOUdDVcLKEQ==}
 
   prosemirror-commands@1.7.2:
     resolution: {integrity: sha512-q6Q6szxqdu9Xd6EcdKsqXghu5nQdZTpB4Q9yd04WRc7/jt763e/rT60Owh0L1GYY+T46o5rD+9lEN36dZS43tw==}
-
-  prosemirror-dropcursor@1.8.4:
-    resolution: {integrity: sha512-VmKxhcA6a+h5oPSYmfF1ZNeQqPbyYaIxqZsKqeYCyTlPtrjUgNaHL3P8vVaO19oqAV0zuaM/axkowZHrB1P3Tg==}
-
-  prosemirror-gapcursor@1.4.1:
-    resolution: {integrity: sha512-pMdYaEnjNMSwl11yjEGtgTmLkR08m/Vl+Jj443167p9eB3HVQKhYCc4gmHVDsLPODfZfjr/MmirsdyZziXbQKw==}
 
   prosemirror-history@1.5.1:
     resolution: {integrity: sha512-onlwnqKvgtFg6srZOmDOAhlAy1FIHQpOExORybX0S+DvJepE5tPALrB9iGet/2sqqqrelSnB10OoiOJqAvu2DA==}
@@ -1926,9 +1794,6 @@ packages:
 
   prosemirror-state@1.4.4:
     resolution: {integrity: sha512-6jiYHH2CIGbCfnxdHbXZ12gySFY/fz/ulZE333G6bPqIZ4F+TXo9ifiR86nAHpWnfoNjOb3o5ESi7J8Uz1jXHw==}
-
-  prosemirror-tables@1.8.5:
-    resolution: {integrity: sha512-V/0cDCsHKHe/tfWkeCmthNUcEp1IVO3p6vwN8XtwE9PZQLAZJigbw3QoraAdfJPir4NKJtNvOB8oYGKRl+t0Dw==}
 
   prosemirror-transform@1.12.2:
     resolution: {integrity: sha512-PE/aY0HEY4zczvmqrilgkUK/WautF0chvMqkmM/iN5/aPHvwrCWaQZjS6CIZp+K84YrvPFqrL+YArrfJX8xX7g==}
@@ -2050,9 +1915,6 @@ packages:
 
   uc.micro@2.1.0:
     resolution: {integrity: sha512-ARDJmphmdvUk6Glw7y9DQ2bFkKBHwQHLi2lsaH6PPmz/Ka9sFOBsBluozhDltWmnv9u/cF6Rt87znRTPV+yp/A==}
-
-  undici-types@7.16.0:
-    resolution: {integrity: sha512-Zz+aZWSj8LE6zoxD+xrjh4VfkIG8Ya6LvYkZqtUQGJPZjYl53ypCaUwWqo7eI0x66KBGeRo+mlBEkMSeSZ38Nw==}
 
   undici-types@8.3.0:
     resolution: {integrity: sha512-j375ScV60dom+YkPFIfTLcOiPxkN/buHz5GobjLhixFuANaNs3C9l4GmrWqejgXWJ7BbJcFYpTEUkS1Ge8bpZQ==}
@@ -2199,19 +2061,6 @@ packages:
 
 snapshots:
 
-  '@babel/helper-string-parser@8.0.0': {}
-
-  '@babel/helper-validator-identifier@8.0.4': {}
-
-  '@babel/parser@8.0.4':
-    dependencies:
-      '@babel/types': 8.0.4
-
-  '@babel/types@8.0.4':
-    dependencies:
-      '@babel/helper-string-parser': 8.0.0
-      '@babel/helper-validator-identifier': 8.0.4
-
   '@better-auth/core@1.6.30(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.1(patch_hash=b822b992201716f227df37bda3e03ceb72ca4d8ef133aa774825f0b142729360))(@cloudflare/workers-types@5.20260908.1)(better-call@1.4.0(zod@4.5.4))(jose@6.2.12)(kysely@0.29.5)(nanostores@1.5.3)':
     dependencies:
       '@better-auth/utils': 0.4.2
@@ -2325,15 +2174,6 @@ snapshots:
       - '@standard-schema/spec'
       - hono
       - typescript
-
-  '@convex-dev/prosemirror-sync@0.2.6(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(convex@1.45.0(react@19.3.0))(decode-named-character-reference@1.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
-    dependencies:
-      '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
-      convex: 1.45.0(react@19.3.0)
-      decode-named-character-reference: 1.3.0
-      prosemirror-collab: 1.3.1
-      react: 19.3.0
-      react-dom: 19.3.0(react@19.3.0)
 
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
@@ -2887,26 +2727,6 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
-  '@tiptap/core@3.31.3(@tiptap/pm@3.31.3)':
-    dependencies:
-      '@tiptap/pm': 3.31.3
-
-  '@tiptap/pm@3.31.3':
-    dependencies:
-      prosemirror-changeset: 2.4.4
-      prosemirror-commands: 1.7.2
-      prosemirror-dropcursor: 1.8.4
-      prosemirror-gapcursor: 1.4.1
-      prosemirror-history: 1.5.1
-      prosemirror-inputrules: 1.5.1
-      prosemirror-keymap: 1.2.3
-      prosemirror-model: 1.25.12
-      prosemirror-schema-list: 1.5.1
-      prosemirror-state: 1.4.4
-      prosemirror-tables: 1.8.5
-      prosemirror-transform: 1.12.2
-      prosemirror-view: 1.42.6
-
   '@types/bun@1.4.2':
     dependencies:
       bun-types: 1.4.2
@@ -3071,8 +2891,6 @@ snapshots:
 
   chai@6.3.0: {}
 
-  character-entities@2.0.2: {}
-
   common-tags@1.8.2: {}
 
   convex-helpers@0.1.124(@standard-schema/spec@1.1.0)(convex@1.45.0(react@19.3.0))(react@19.3.0)(typescript@7.0.2)(zod@4.5.4):
@@ -3108,10 +2926,6 @@ snapshots:
       which: 2.0.2
 
   csstype@3.2.3: {}
-
-  decode-named-character-reference@1.3.0:
-    dependencies:
-      character-entities: 2.0.2
 
   defu@6.1.7: {}
 
@@ -3331,10 +3145,6 @@ snapshots:
 
   prettier@3.9.6: {}
 
-  prosemirror-changeset@2.4.4:
-    dependencies:
-      prosemirror-transform: 1.12.2
-
   prosemirror-collab@1.3.1:
     dependencies:
       prosemirror-state: 1.4.4
@@ -3344,19 +3154,6 @@ snapshots:
       prosemirror-model: 1.25.12
       prosemirror-state: 1.4.4
       prosemirror-transform: 1.12.2
-
-  prosemirror-dropcursor@1.8.4:
-    dependencies:
-      prosemirror-state: 1.4.4
-      prosemirror-transform: 1.12.2
-      prosemirror-view: 1.42.6
-
-  prosemirror-gapcursor@1.4.1:
-    dependencies:
-      prosemirror-keymap: 1.2.3
-      prosemirror-model: 1.25.12
-      prosemirror-state: 1.4.4
-      prosemirror-view: 1.42.6
 
   prosemirror-history@1.5.1:
     dependencies:
@@ -3394,14 +3191,6 @@ snapshots:
   prosemirror-state@1.4.4:
     dependencies:
       prosemirror-model: 1.25.12
-      prosemirror-transform: 1.12.2
-      prosemirror-view: 1.42.6
-
-  prosemirror-tables@1.8.5:
-    dependencies:
-      prosemirror-keymap: 1.2.3
-      prosemirror-model: 1.25.12
-      prosemirror-state: 1.4.4
       prosemirror-transform: 1.12.2
       prosemirror-view: 1.42.6
 
@@ -3557,8 +3346,6 @@ snapshots:
       '@typescript/typescript-win32-x64': 7.0.2
 
   uc.micro@2.1.0: {}
-
-  undici-types@7.16.0: {}
 
   undici-types@8.3.0: {}
 

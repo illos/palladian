@@ -9,7 +9,7 @@ A fast notes app that people and agents share. Notes open from the device before
 | `apps/notes-edge`     | Cloudflare Worker: static app, MCP server, OAuth, files, account email |
 | `packages/notes-core` | Document format, Markdown, agent edits                                 |
 
-`apps/web`, `convex/`, `spikes/`, `infra/`, `packages/app-sdk`, `packages/contracts` and `packages/ui` belong to an earlier app-hosting platform. It is shelved, nothing in the notes app imports it, and it is due to be removed. The tag `archive/palladian-wip-2026-09-26` keeps it.
+The app-hosting platform that used to share this repo was removed in December 2026. The tag `archive/palladian-wip-2026-09-26` keeps it.
 
 ## Develop
 
@@ -22,11 +22,17 @@ pnpm --filter @palladian/notes dev
 
 Open `http://localhost:5178/?fixture=seed&session=stall` for a copy with made-up notes and no backend. See [apps/notes](apps/notes/README.md) and [apps/notes-edge](apps/notes-edge/README.md) for the rest.
 
-Each package has `typecheck` and `test`:
+CI runs these on every pull request:
 
 ```sh
-pnpm --filter @palladian/notes typecheck
-pnpm --filter @palladian/notes test
+pnpm format:check
+pnpm check:auth-patches
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm test:browser
 ```
+
+Use `pnpm --filter @palladian/notes test` and the like for one package.
 
 Direction, plan, status, design and history live in the project wiki, not in this repo.

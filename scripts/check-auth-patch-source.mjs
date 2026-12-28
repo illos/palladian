@@ -43,7 +43,7 @@ try {
   writeFileSync(
     join(temporary, "tsconfig.json"),
     JSON.stringify({
-      extends: "../tsconfig.web.json",
+      extends: "../tsconfig.json",
       include: ["client.ts", "provider.tsx"],
     }),
   );
