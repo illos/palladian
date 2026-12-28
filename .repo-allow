@@ -1,0 +1,16 @@
+# The lab's commit check takes any folder named "notes" for documents.
+# apps/notes is the notes app, so its code and assets are allowed. Documents
+# there still go in the wiki.
+apps/notes/*.ts
+apps/notes/*.tsx
+apps/notes/*.mts
+apps/notes/*.js
+apps/notes/*.mjs
+apps/notes/*.css
+apps/notes/*.html
+apps/notes/*.json
+apps/notes/*.svg
+apps/notes/*.png
+apps/notes/*.ico
+apps/notes/*.woff2
+apps/notes/*.webmanifest
