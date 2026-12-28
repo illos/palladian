@@ -8,7 +8,7 @@ import {
 } from "../src/email.ts";
 
 const ORIGIN = "https://notes.example.com";
-const SECRET = "relay-secret-0123456789abcdef0123456789";
+const SECRET = "relay-secret-0123456789abcdef0123456789"; // gitleaks:allow, made up
 const TOKEN = "A".repeat(43);
 
 function relayEnv() {

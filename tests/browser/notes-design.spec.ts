@@ -85,7 +85,7 @@ test("appearance changes and settings round trip retain current draft and select
     .click();
   const editor = page.getByRole("textbox", { name: "Note content" });
   await expect(editor).toHaveClass(/ProseMirror/);
-  await editor.fill("Keep this draft through Appearance\nStill here");
+  await editor.fill("Keep this\nStill here");
   await expect(
     page.getByText("Draft saved on this device — not saved to server"),
   ).toBeVisible();
@@ -116,14 +116,12 @@ test("appearance changes and settings round trip retain current draft and select
   await expect(
     page.getByText("Draft saved on this device — not saved to server"),
   ).toBeVisible();
-  expect(before).toContain("Keep this draft");
+  expect(before).toContain("Keep this");
   await page.goto("/?fixture=1&session=stall");
   await expect(page.locator("html")).toHaveAttribute("data-palette", "ember");
   await expect(page.locator("html")).toHaveAttribute("data-voice", "serif");
   await expect(page.locator("html")).toHaveAttribute("data-mode", "dark");
-  await page
-    .getByRole("button", { name: /Keep this draft through Appearance/ })
-    .click();
+  await page.getByRole("button", { name: /^Keep this/ }).click();
   await expect(editor).toContainText("More words");
 });
 

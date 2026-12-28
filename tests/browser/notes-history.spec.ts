@@ -8,6 +8,7 @@ import { expect, test } from "@playwright/test";
 for (const session of ["stall", "transient", "ready"]) {
   test(`History is not offered without the server (session ${session})`, async ({
     page,
+    browserName,
   }) => {
     await page.goto("/?fixture=seed&session=" + session);
     const row = page.getByRole("button", { name: /^Welcome to your notes/ });
@@ -17,15 +18,18 @@ for (const session of ["stall", "transient", "ready"]) {
     });
 
     // The row's menu (the sheet on phones), opened from the keyboard.
-    await row.focus();
-    await page.keyboard.press("Shift+F10");
-    await expect(menu).toBeVisible();
-    await expect(menu.getByRole("menuitem")).toHaveText([
-      "Export as Markdown",
-      "Print or save as PDF",
-    ]);
-    await page.keyboard.press("Escape");
-    await expect(menu).toBeHidden();
+    // Safari has no key for a context menu.
+    if (browserName !== "webkit") {
+      await row.focus();
+      await page.keyboard.press("Shift+F10");
+      await expect(menu).toBeVisible();
+      await expect(menu.getByRole("menuitem")).toHaveText([
+        "Export as Markdown",
+        "Print or save as PDF",
+      ]);
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeHidden();
+    }
 
     // The open note: no toolbar button, nothing under "…".
     await row.click();

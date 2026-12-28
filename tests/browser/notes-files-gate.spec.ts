@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { markdownLoaded } from "./support";
 
 /**
  * Review round 4 of B1+B2 (R4-1): until the server says files are on, pasted
@@ -29,14 +30,6 @@ async function newNote(page: Page) {
   await expect(editor).toHaveClass(/ProseMirror/);
   await expect(editor).toHaveAttribute("contenteditable", "true");
   return editor;
-}
-
-async function markdownLoaded(page: Page) {
-  await page.waitForFunction(() =>
-    performance
-      .getEntriesByType("resource")
-      .some((entry) => entry.name.includes("notes-core/src/markdown.ts")),
-  );
 }
 
 async function paste(editor: Locator, data: Record<string, string>) {

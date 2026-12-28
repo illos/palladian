@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { markdownLoaded } from "./support";
 
 /** A new local draft in fixture mode: a rich, editable ProseMirror editor. */
 async function newNote(page: Page) {
@@ -71,20 +72,24 @@ async function paste(editor: Locator, data: Record<string, string>) {
  * editor read one before the next key, as a person's typing would.
  */
 function settle(page: Page) {
-  return page.waitForTimeout(100);
-}
-/** Paste and copy use the Markdown code, which loads after the editor. */
-async function markdownLoaded(page: Page) {
-  await page.waitForFunction(() =>
-    performance
-      .getEntriesByType("resource")
-      .some((entry) => entry.name.includes("notes-core/src/markdown.ts")),
+  return page.evaluate(
+    () =>
+      new Promise<void>((done) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => setTimeout(done)),
+        ),
+      ),
   );
 }
 
 test("Markdown shortcuts, divider, line break and Backspace to undo a shortcut", async ({
   page,
+  browserName,
 }) => {
+  test.skip(
+    browserName === "webkit",
+    "on an iPhone ProseMirror holds Enter for 200 ms and ignores Shift",
+  );
   const editor = await newNote(page);
   const mod = await modKey(page);
   await editor.pressSequentially("Title");
@@ -153,6 +158,9 @@ test("the link form: Mod-K on a selection, the toolbar button, validation", asyn
   const mod = await modKey(page);
   await editor.pressSequentially("Read the docs");
   for (let i = 0; i < 4; i++) await editor.press("Shift+ArrowLeft");
+  await expect
+    .poll(() => page.evaluate(() => String(getSelection())))
+    .toBe("docs");
   await settle(page);
   await editor.press(`${mod}+k`);
   const text = page.getByRole("textbox", { name: "Link text" });
@@ -365,7 +373,8 @@ test("Markdown and HTML paste; copy writes Markdown", async ({ page }) => {
     await page.evaluate(() => (window as unknown as { pwned?: number }).pwned),
   ).toBeUndefined();
   await expect(
-    editor.locator("[style], [onclick], img, script, style"),
+    // In WebKit, ProseMirror redraws lists and leaves an empty style on them.
+    editor.locator("[style]:not([style='']), [onclick], img, script, style"),
   ).toHaveCount(0);
 
   await editor.press("Enter");

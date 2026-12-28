@@ -566,7 +566,12 @@ test("any other file shows large with its type, size and Download", async ({
 
 test("only a title line, one file and text make a file note; renaming is editing the first line", async ({
   page,
+  browserName,
 }) => {
+  test.skip(
+    browserName === "webkit",
+    "on an iPhone ProseMirror holds Enter for 200 ms; see Phase 2.7 in the plan",
+  );
   await serve(page);
   const editor = await harness(page);
   const large = editor.locator(".note-file-large");

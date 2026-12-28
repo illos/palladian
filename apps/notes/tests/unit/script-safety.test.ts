@@ -18,9 +18,9 @@ import {
 // one development deployment they may touch. Canary values stand in for real
 // ones; none of them may survive into output.
 const INVITE = "Zx9Kq2Lm7Np4Rs1Tv8Wy3Ab6Cd0Ef5Gh";
-const PASSWORD = "pA55-w0rd_canary_9f3b2c7d1e";
+const PASSWORD = "pA55-w0rd_canary_9f3b2c7d1e"; // gitleaks:allow, made up
 const JWT =
-  "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJjYW5hcnkifQ.c2lnbmF0dXJlLWNhbmFyeS12YWx1ZQ";
+  "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJjYW5hcnkifQ.c2lnbmF0dXJlLWNhbmFyeS12YWx1ZQ"; // gitleaks:allow, made up
 const DEPLOY_KEY = "prod:happy-otter-123|canaryDeployKeyValue0123456789";
 
 afterEach(() => forgetSecrets());

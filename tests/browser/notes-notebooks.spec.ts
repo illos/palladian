@@ -87,6 +87,10 @@ async function navigation(page: Page, phone: boolean) {
 
 /** Real touch input through Chromium, so pointer and touch events fire. */
 async function longPress(page: Page, x: number, y: number) {
+  test.skip(
+    page.context().browser()?.browserType().name() === "webkit",
+    "touch is sent through Chromium's own protocol",
+  );
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchStart",

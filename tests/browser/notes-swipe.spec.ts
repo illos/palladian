@@ -24,6 +24,10 @@ test.skip(
 async function harness(page: Page) {
   await page.goto("/harness/swipe.html");
   await expect(page.getByRole("button", { name: "Row A" })).toBeVisible();
+  test.skip(
+    page.context().browser()?.browserType().name() === "webkit",
+    "touch is sent through Chromium's own protocol",
+  );
   const cdp = await page.context().newCDPSession(page);
   const touch = (
     type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",

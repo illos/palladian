@@ -9,6 +9,10 @@ async function seed(page: Page) {
 
 /** Real touch input through Chromium, so pointer and touch events fire. */
 async function touch(page: Page) {
+  test.skip(
+    page.context().browser()?.browserType().name() === "webkit",
+    "touch is sent through Chromium's own protocol",
+  );
   const cdp = await page.context().newCDPSession(page);
   const send = (
     type: "touchStart" | "touchMove" | "touchEnd",

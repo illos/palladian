@@ -179,6 +179,7 @@ test("storage failures report unsaved typing instead of a successful save", asyn
     .first()
     .click();
   const editor = page.getByRole("textbox", { name: "Note content" });
+  await expect(editor).toHaveClass(/ProseMirror/);
   await editor.fill("Keep this typing visible");
   await expect(
     page.getByText("Draft not saved — keep this window open"),
