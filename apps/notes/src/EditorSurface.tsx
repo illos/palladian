@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { isPlainDocument, textDocument } from "./document";
 import type { NoteEditor } from "./editor";
 import type { EditorBinding } from "./binding";
@@ -39,8 +40,12 @@ export function EditorSurface({
   useEffect(() => {
     let alive = true;
     let loaded: typeof import("./editor") | null = null;
+    // A tap on the plain box reaches it before focus does. Swapping in between
+    // would drop the caret, and everything typed after the tap.
+    let tapping = false;
+    let tapEnd: ReturnType<typeof setTimeout> | undefined;
     const upgrade = () => {
-      if (!alive || !loaded || !host.current) return;
+      if (!alive || !loaded || !host.current || tapping) return;
       // Do not replace a user's active text selection or an in-progress draft.
       const selection = window.getSelection();
       const selecting =
@@ -61,7 +66,23 @@ export function EditorSurface({
       }
       scrollBeforeUpgrade.current =
         host.current.closest(".note-surface")?.scrollTop ?? null;
-      setEditor(() => loaded!.NoteEditor);
+      // Now, not in a later render: the checks above hold only for this moment.
+      flushSync(() => setEditor(() => loaded!.NoteEditor));
+    };
+    const press = (event: PointerEvent) => {
+      if (!(event.target instanceof HTMLTextAreaElement)) return;
+      if (!host.current?.contains(event.target)) return;
+      clearTimeout(tapEnd);
+      tapping = true;
+    };
+    // On a phone, focus comes a moment after the finger lifts.
+    const lift = () => {
+      if (!tapping) return;
+      clearTimeout(tapEnd);
+      tapEnd = setTimeout(() => {
+        tapping = false;
+        upgrade();
+      }, 400);
     };
     editorModule ??= import("./editor");
     void editorModule
@@ -74,10 +95,17 @@ export function EditorSurface({
       });
     window.document.addEventListener("selectionchange", upgrade);
     window.document.addEventListener("focusout", upgrade);
+    window.document.addEventListener("pointerdown", press, true);
+    window.document.addEventListener("pointerup", lift, true);
+    window.document.addEventListener("pointercancel", lift, true);
     return () => {
       alive = false;
+      clearTimeout(tapEnd);
       window.document.removeEventListener("selectionchange", upgrade);
       window.document.removeEventListener("focusout", upgrade);
+      window.document.removeEventListener("pointerdown", press, true);
+      window.document.removeEventListener("pointerup", lift, true);
+      window.document.removeEventListener("pointercancel", lift, true);
     };
   }, [editable, binding]);
   useLayoutEffect(() => {

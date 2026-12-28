@@ -922,7 +922,9 @@ test("a new file note's upload: a failure keeps Retry and Remove; Cancel leaves 
   put.release();
   await page.waitForTimeout(300);
   expect(await blocks(page)).toEqual(["archive.zip"]);
-  expect((await api(page).calls()).at(-1)!.name).toBe("cancelUpload");
+  await expect
+    .poll(async () => (await api(page).calls()).at(-1)!.name)
+    .toBe("cancelUpload");
 });
 
 test("a new file note's file waits for a note that can take files", async ({

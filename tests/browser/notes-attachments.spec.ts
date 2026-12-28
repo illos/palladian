@@ -104,6 +104,14 @@ const api = (page: Page) => ({
     ),
 });
 
+/** The server calls, once they are these. A cancel is sent after the screen changes. */
+async function called(page: Page, names: string[]) {
+  await expect
+    .poll(async () => (await api(page).calls()).map((call) => call.name))
+    .toEqual(names);
+  return api(page).calls();
+}
+
 const IMAGE = "k57a1b2c3d4e5f6g7h8j9k0m1n2p3q4r";
 const FILE = "m57a1b2c3d4e5f6g7h8j9k0m1n2p3q4r";
 const NOTE_FILES = "**/files/notes/*/*";
@@ -437,11 +445,7 @@ test("Cancel stops an upload and asks the server to drop it", async ({
   put.open();
   await page.waitForTimeout(300);
   expect(await blocks(page)).toEqual(["Album", "First line.", "Second line."]);
-  const calls = await api(page).calls();
-  expect(calls.map((call) => call.name)).toEqual([
-    "createUpload",
-    "cancelUpload",
-  ]);
+  const calls = await called(page, ["createUpload", "cancelUpload"]);
   expect(calls[1]!.args.objectId).toBe(calls[0]!.objectId);
 });
 
@@ -712,11 +716,7 @@ test("closing the note cancels its unfinished uploads", async ({ page }) => {
   await expect.poll(() => put.waiting()).toBe(1);
   await api(page).close();
   await expect(page.getByText("Closed")).toBeVisible();
-  const calls = await api(page).calls();
-  expect(calls.map((call) => call.name)).toEqual([
-    "createUpload",
-    "cancelUpload",
-  ]);
+  const calls = await called(page, ["createUpload", "cancelUpload"]);
   expect(calls[1]!.args.objectId).toBe(calls[0]!.objectId);
   // Its bytes arriving afterwards changes nothing.
   put.open();
@@ -1261,10 +1261,7 @@ test("R1 F7: an admission that answers after the wait is released when the uploa
   );
   await upload.getByRole("button", { name: "Remove" }).click();
   await expect(upload).toHaveCount(0);
-  await expect
-    .poll(async () => (await api(page).calls()).map((call) => call.name))
-    .toEqual(["createUpload", "cancelUpload"]);
-  const calls = await api(page).calls();
+  const calls = await called(page, ["createUpload", "cancelUpload"]);
   expect(calls[1]!.args.objectId).toBe(calls[0]!.objectId);
 });
 
@@ -1283,11 +1280,7 @@ test("R1 F7: Cancel while the server has not answered releases the object once i
   await upload.getByRole("button", { name: "Cancel" }).click();
   await expect(upload).toHaveCount(0);
   await page.waitForTimeout(1_500);
-  const calls = await api(page).calls();
-  expect(calls.map((call) => call.name)).toEqual([
-    "createUpload",
-    "cancelUpload",
-  ]);
+  const calls = await called(page, ["createUpload", "cancelUpload"]);
   expect(calls[1]!.args.objectId).toBe(calls[0]!.objectId);
 });
 
@@ -1445,11 +1438,7 @@ test("R3-3: an upload held at admission when files turn off sends no bytes, and 
   await expect(upload.getByRole("button", { name: "Remove" })).toBeVisible();
   await page.waitForTimeout(1_500);
   expect(put.seen).toHaveLength(0);
-  const calls = await api(page).calls();
-  expect(calls.map((call) => call.name)).toEqual([
-    "createUpload",
-    "cancelUpload",
-  ]);
+  const calls = await called(page, ["createUpload", "cancelUpload"]);
   expect(calls[1]!.args.objectId).toBe(calls[0]!.objectId);
   expect(await cachedObjects(page)).toEqual([]);
   expect(await blocks(page)).toEqual(["Album", "First line.", "Second line."]);
@@ -1474,18 +1463,13 @@ test("R3-3: no Retry while files are off; once on, Retry starts a new upload", a
   await expect(upload.getByRole("button", { name: "Remove" })).toBeVisible();
   await page.waitForTimeout(300);
   // Nothing was asked of the server while off beyond releasing the object.
-  const before = await api(page).calls();
-  expect(before.map((call) => call.name)).toEqual([
-    "createUpload",
-    "cancelUpload",
-  ]);
+  await called(page, ["createUpload", "cancelUpload"]);
   put.respond(200);
   await api(page).setFiles(true);
   await expect(retry).toBeVisible();
   await retry.click();
   await expect(upload).toHaveCount(0);
-  const calls = await api(page).calls();
-  expect(calls.map((call) => call.name)).toEqual([
+  const calls = await called(page, [
     "createUpload",
     "cancelUpload",
     "createUpload",
@@ -1676,11 +1660,7 @@ test("R4-2: an upload held at admission when the session moves on sends no bytes
   await page.waitForTimeout(1_500);
   expect(put.seen).toHaveLength(0);
   expect(await blocks(page)).toEqual(["Album", "First line.", "Second line."]);
-  const calls = await api(page).calls();
-  expect(calls.map((call) => call.name)).toEqual([
-    "createUpload",
-    "cancelUpload",
-  ]);
+  const calls = await called(page, ["createUpload", "cancelUpload"]);
   expect(calls[1]!.args.objectId).toBe(calls[0]!.objectId);
   expect(await cachedObjects(page)).toEqual([]);
   await expect(upload.getByRole("status")).toHaveText(
@@ -1690,8 +1670,7 @@ test("R4-2: an upload held at admission when the session moves on sends no bytes
   await configure(page, { admissionDelayMs: 0 });
   await upload.getByRole("button", { name: "Retry" }).click();
   await expect(upload).toHaveCount(0);
-  const after = await api(page).calls();
-  expect(after.map((call) => call.name)).toEqual([
+  const after = await called(page, [
     "createUpload",
     "cancelUpload",
     "createUpload",
