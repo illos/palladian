@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 // Regression tests for review round 3 of B1+B2
-// (docs/reviews/notes-files-backend-round3-astra-review.md).
+// (wiki/archive/palladian/reviews/notes-files-backend-round3-astra-review.md).
 import { notesSchema } from "@palladian/notes-core";
 import type { FunctionReference } from "convex/server";
 import { Transform } from "prosemirror-transform";

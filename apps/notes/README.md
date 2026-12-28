@@ -1,8 +1,8 @@
-# Notes foundation
+# Notes app
 
-A runnable cached notes surface and recovery journal, with isolated real-service auth/sync proofs. This is not the complete v1: existing cached notes are read-only, and new drafts are local until the server editor path is integrated.
+The Palladian web app: React, a ProseMirror editor, an IndexedDB cache and the sync client. Its current state and known faults are in `wiki/Status.md`.
 
-The supported surfaces follow Deltos's layout, typography, and theme tokens with Palladian branding. Settings → Appearance offers four palettes, four type families, and light/dark/system mode. Appearance is restored before first paint without an authentication request; opening Settings preserves the current draft editor. See the [visual implementation evidence](../../docs/reviews/notes-design-implementation.md) and [independent visual review](../../docs/reviews/notes-design-astra-review.md).
+The supported surfaces follow Deltos's layout, typography, and theme tokens with Palladian branding. Settings → Appearance offers four palettes, four type families, and light/dark/system mode. Appearance is restored before first paint without an authentication request; opening Settings preserves the current draft editor.
 
 From the repository root, install with the pinned host Node/pnpm baseline, then:
 
@@ -36,4 +36,4 @@ pnpm --filter @palladian/notes test:offline
 
 The offline test builds production assets and uses a real service worker, browser IndexedDB and fully disabled networking. Its synthetic cache sizes are one and 2,000 small notes. Chromium mobile emulation is not Safari or a physical iPhone.
 
-See [implementation evidence](../../docs/reviews/notes-foundation-implementation.md) and [independent Astra review](../../docs/reviews/notes-foundation-astra-review.md) for tested boundaries and remaining gates.
+Earlier implementation reports and reviews are in `wiki/archive/palladian/reviews/`.

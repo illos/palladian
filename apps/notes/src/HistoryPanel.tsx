@@ -37,7 +37,7 @@ import "./history.css";
  * the versions, newest first, then one version read-only, compared with the
  * one before it or with the note now, and restored as a new note. Restoring
  * never touches the note itself (see the design change after review round 5
- * in docs/reviews/notes-history-implementation.md). Editors only (D13): the
+ * in wiki/archive/palladian/reviews/notes-history-implementation.md). Editors only (D13): the
  * server refuses everyone else.
  */
 

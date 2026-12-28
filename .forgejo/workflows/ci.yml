@@ -12,6 +12,11 @@ jobs:
         run: |
           curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz | tar -xz -C /usr/local/bin gitleaks
           gitleaks git --no-banner --redact .
+      - name: AGENTS.md freshness (30 days)
+        run: |
+          d=$(grep -oE 'Last verified: [0-9-]+' AGENTS.md | awk '{print $3}')
+          [ -n "$d" ] || { echo "AGENTS.md needs a 'Last verified: YYYY-MM-DD' line"; exit 1; }
+          [ $(( ($(date +%s) - $(date -d "$d" +%s)) / 86400 )) -le 30 ] || { echo "AGENTS.md last verified $d: older than 30 days"; exit 1; }
       - name: pnpm
         run: |
           corepack enable

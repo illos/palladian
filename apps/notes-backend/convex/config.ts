@@ -30,7 +30,7 @@ export function agentIssuer(): string | null {
  * widths and images showing uploaded objects. Off unless the deployment sets
  * FILES_WRITES_ENABLED=true, which the owner does once every device runs an
  * app build that understands file blocks (review round 3; rollout in
- * docs/reviews/notes-files-backend-implementation.md). Reads, existing
+ * wiki/archive/palladian/reviews/notes-files-backend-implementation.md). Reads, existing
  * content and legacy sources are unaffected.
  */
 export function filesWritesEnabled(): boolean {
@@ -44,7 +44,7 @@ export const FILES_DISABLED_MESSAGE =
  * sets NOTEBOOK_DELETE_ENABLED=true. Deleting a notebook widens the D86 gap
  * for collaborators' offline drafts (sign-out export and other tabs) until the
  * sync fundamentals hold such drafts; see the "Shipping with Delete off"
- * section of docs/reviews/notes-notebooks-implementation.md.
+ * section of wiki/archive/palladian/reviews/notes-notebooks-implementation.md.
  */
 export function notebookDeleteEnabled(): boolean {
   return process.env.NOTEBOOK_DELETE_ENABLED === "true";

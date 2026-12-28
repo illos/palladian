@@ -489,7 +489,7 @@ test("the file block renders and parses through the DOM spec", () => {
   );
 });
 
-// Review round 1 (docs/reviews/notes-files-backend-round1-astra-review.md).
+// Review round 1 (wiki/archive/palladian/reviews/notes-files-backend-round1-astra-review.md).
 
 test("F6: names and descriptions with autolinks round-trip", async () => {
   const names = [
@@ -593,7 +593,7 @@ test("F2: stepAttachmentIds names what each step brings in", async () => {
   );
 });
 
-// Review round 2 (docs/reviews/notes-files-backend-round2-astra-review.md).
+// Review round 2 (wiki/archive/palladian/reviews/notes-files-backend-round2-astra-review.md).
 
 test("R2-4: only server-rebuilt history may reinsert a legacy image source", () => {
   const start = stored(doc(node.paragraph!.create({ id: "p1" })));
@@ -630,7 +630,7 @@ test("R2-4: only server-rebuilt history may reinsert a legacy image source", () 
   );
 });
 
-// Review round 3 (docs/reviews/notes-files-backend-round3-astra-review.md).
+// Review round 3 (wiki/archive/palladian/reviews/notes-files-backend-round3-astra-review.md).
 
 test("R3-3: usesFileFeatures and stepUsesFileFeatures find what the gate holds back", async () => {
   const { usesFileFeatures, stepUsesFileFeatures } =
@@ -699,7 +699,7 @@ test("R3-3: a pasted web image keeps no width; Palladian's own images do", () =>
   );
 });
 
-// Review round 4 (docs/reviews/notes-files-backend-round4-astra-review.md).
+// Review round 4 (wiki/archive/palladian/reviews/notes-files-backend-round4-astra-review.md).
 
 test("R4-2: only file features a note does not already have count as new", async () => {
   const { fileFeatures, addsFileFeatures, stepAddsFileFeatures } =
@@ -743,7 +743,7 @@ test("R4-2: only file features a note does not already have count as new", async
   assert.equal(stepAddsFileFeatures(replaceAll, current, existing), false);
 });
 
-// Review round 5 (docs/reviews/notes-files-backend-round5-astra-review.md).
+// Review round 5 (wiki/archive/palladian/reviews/notes-files-backend-round5-astra-review.md).
 
 test("R5-1: file features compare by kind: an image never makes a file block known", async () => {
   const {

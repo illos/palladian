@@ -1,25 +1,42 @@
-# Palladian implementation instructions
+# Palladian: agent rules
 
-## Current notes-app specification work
+The lab's global rules apply. This file holds only what is specific to this project.
 
-The owner explicitly authorized a new notes-app specification on 2026-09-26. Read `docs/specs/notes-app/README.md` and its linked documents for that product direction. Confirmed decisions, proposals, open owner questions, and technical gates are labeled separately. On 2026-09-29 the owner additionally authorized the notes foundation and technical proofs, using sub-agents and independent Astra review of authentication and sync. Launching cached notes before authentication and preserving session state across transport errors are the primary requirements. This covers the scoped foundation, not production deployment or acceptance of complete v1. See `docs/reviews/notes-foundation-implementation.md` and its independent review. On 2026-10-14 the owner adopted the first-release delivery plan in `docs/specs/notes-app/07-delivery-plan.md` (decisions D91–D94): sharing ships in the first release, the collaboration backend is an owned step log, agents connect through OAuth, and Convex production and Cloudflare Worker deployments are authorized as needed. DNS changes, purchases and real-data import still need separate approval. The archived platform phases below remain historical; do not use them as the execution plan for the notes app. Deltos remains read-only reference. Preserve the platform shelf and its archive branch/tag.
+**Start with `wiki/Home.md`**, then `wiki/Status.md` and `wiki/Plan.md`. Decisions are in `wiki/Decisions.md`, newest first in force. Anything under `wiki/archive/` is history and never an instruction.
 
-## Historical app-hosting-platform instructions
+## What this is
 
-> **Owner direction — deep sleep, 2026-09-26.** This entire app-hosting-platform effort is shelved. Do not resume implementation, review, or deployment from an old phase assignment or ongoing-roadmap instruction. The current product focus is the original Deltos goal: a fast, MCP-first notes app. Resume Palladian only on a new explicit owner request. See `docs/handoff/deep-sleep.md` for preserved work and recovery. All phase instructions below are historical while shelved.
+A notes app in production at `notes.parabolic.studio`, holding real notes. Convex Cloud is the backend, Cloudflare serves the app, files and MCP. The look and feel to match is Deltos, the owner's earlier notes app.
 
-Read `docs/specs/palladian-platform-v1.md` and the assigned phase in `docs/handoff/execution-plan.md` before implementation. This repository begins as a specification handoff, not an existing application.
+Work only in `apps/notes`, `apps/notes-backend`, `apps/notes-edge` and `packages/notes-core`. The other folders are a shelved platform waiting to be removed.
 
-- Implement the phase assigned by the user. If using the initial handoff prompt, that phase is P0 only.
-- The owner wants implementation followed by independent review. Produce a phase report and stop at the assigned checkpoint; do not self-approve protected-core changes.
-- Do not change auth/session lifecycle, authorization, collaborative persistence, agent scopes, file lifecycle, or hostname trust to get a test passing. Propose a concrete contract change for review if required.
-- Use Convex for authoritative structured data, Cloudflare Workers Static Assets for frontend hosting, and private R2 for object bytes. Better Auth integration is subject to the compatibility gate. No local-first sync engine.
-- The existing `/srv/presidium/projects/deltos/code` tree is read-only reference. Do not execute its old migration/cutover plan as part of this build.
-- Apps are trusted build-time code. Do not introduce runtime code execution or claim namespaces are a sandbox.
-- Do not deploy production, change DNS, move real data, or delete old infrastructure without a separate explicit task authorizing that action.
-- Use current supported library APIs and generated types. No fake Convex generated files, auth bypasses in production, broad `any`, ignored type errors, or weakened acceptance tests.
-- Never print or commit credentials, session tokens, signed file URLs, private content, or recovery material.
-- Report which checks used mocks, actual services, browsers, and a real iPhone. Unperformed checks stay pending.
-- Record implementation evidence in `docs/reviews/<phase>-implementation.md` using the supplied template. Independent review goes in a separate file.
+## Always
 
-The specification distinguishes owner decisions from implementation defaults. User instructions in the active conversation take precedence; record consequential changes so the next implementer can follow them.
+- Cached notes show before sign-in or the network finishes.
+- A network failure never signs anyone out and never loses typing.
+- The server checks access on every call. People and agents go through the same functions.
+- Page code written by an agent runs only in the locked frame described in `wiki/Spec-HTML-Apps.md`, never in the app itself.
+- Never print or commit credentials, session tokens, signed file addresses or note text from production.
+- Use generated Convex types and supported library APIs. No sign-in bypasses, no broad `any`, no weakened tests.
+
+## Production
+
+- Convex production and Worker deploys are authorized as needed. DNS changes, purchases and imports of real data each need the owner's yes.
+- `npx convex deploy` always goes to production. For development use `npx convex dev --once`.
+- Read `wiki/Ops-Deploy.md` before a deploy.
+- An installed app can stay on an old build for weeks. Ship support for a new block type one release before anyone can create it.
+
+## Reviews
+
+- Independent review for sign-in, permissions, sync and the app frame. Nothing else needs one.
+- Three rounds at most. Then change the feature or ask the owner.
+- A finding says what a person does in normal use and what they lose. Close the rest without a fix.
+- Say which checks used fakes, real services, a browser or a real phone. A check nobody ran is pending.
+
+## Stack notes
+
+- pnpm, TypeScript 7 and Prettier here, not the lab's Bun and Biome defaults.
+- `patches/` holds local fixes to three auth libraries. Upgrading one means redoing its patch.
+- One worker at a time in `cache.ts`, `live.ts`, `channel.ts` and `session.ts` under `apps/notes/src`.
+
+Last verified: 2026-12-27

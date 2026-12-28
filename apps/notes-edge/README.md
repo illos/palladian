@@ -1,6 +1,6 @@
 # `@palladian/notes-edge`
 
-One Cloudflare Worker, `palladian`, on `workers.dev`. It serves:
+One Cloudflare Worker, `palladian`, at `notes.parabolic.studio`. It serves:
 
 1. **The notes SPA** (`apps/notes/dist`) as Workers Static Assets. Only the
    paths the Worker owns run code first (`/mcp`, `/authorize`, `/oauth/*`,
@@ -264,7 +264,7 @@ SDK's declarations mention, because Workers types declare it only as a value.
 
 Attachment bytes live in the private `FILES` bucket and leave only through
 these routes, each after Convex (`apps/notes-backend/convex/files.ts`)
-authorizes the request. See `docs/reviews/notes-files-backend-implementation.md`.
+authorizes the request. See `wiki/archive/palladian/reviews/notes-files-backend-implementation.md`.
 
 | Route                                       | Credential                                                 | Convex decides with                                                              |
 | ------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------- |
