@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import type { SessionController } from "./session";
 import type {
   Arrangement,
@@ -24,9 +25,20 @@ import { EditorSurface } from "./EditorSurface";
 import { Icon } from "./Icons";
 import { Appearance } from "./Appearance";
 import { PanelBoundary } from "./PanelBoundary";
-import { ActionMenu, noteMenuItems, type MenuItem } from "./ActionMenu";
-import { NotebookNavItem } from "./NotebookNav";
+import {
+  MenuRows,
+  noteMenuItems,
+  PointerMenu,
+  type MenuChoice,
+  type MenuItem,
+} from "./ActionMenu";
+import { Highlight } from "./Highlight";
+import { Navigation, type NavCurrent } from "./Navigation";
+import { NavHandle, NavSheet, useNavSheet } from "./NavSheet";
+import { PhoneBottomBar, PhoneTopBar } from "./PhoneBars";
+import { Sheet } from "./Sheet";
 import { SwipeRow, actionIcons } from "./SwipeRow";
+import { SyncDot, type SyncState } from "./SyncDot";
 import { ToastHost, useToasts } from "./Toasts";
 import {
   arrangeRows,
@@ -126,9 +138,12 @@ interface Menu {
   anchor: { x: number; y: number } | null;
   only?: ((action: ActionId) => boolean) | undefined;
 }
-/** A notebook's menu: right-click, hover "…", long press or header "…". */
+/**
+ * A list's menu, for All Notes (no target) or a notebook: right-click, a long
+ * press, or the "…" beside it in the sidebar and in the phone's top bar.
+ */
 interface NotebookMenu {
-  target: NotebookTarget;
+  target: NotebookTarget | null;
   actions: NotebookActionId[];
   anchor: { x: number; y: number } | null;
 }
@@ -146,19 +161,21 @@ interface NoteTarget extends ActionTarget {
   notebookId?: string | undefined;
 }
 
-/** Actions shown as buttons on an open note on wide screens; the rest are under "…". */
+/**
+ * Actions shown as buttons on an open note, in this order; the rest are under
+ * "…". Phones have room for the first three.
+ */
 const toolbarIcons: ActionId[] = [
-  "share",
-  "move",
   "history",
   "info",
+  "share",
   "restore",
   "trash",
   "delete",
 ];
+const phoneIcons = toolbarIcons.slice(0, 3);
 const toolbarLabels: Partial<Record<ActionId, string>> = {
   share: "Share note",
-  move: "Move to another notebook",
   history: "Note history",
   info: "Note info",
   restore: "Restore note",
@@ -166,8 +183,12 @@ const toolbarLabels: Partial<Record<ActionId, string>> = {
   delete: "Delete forever",
 };
 
-/** How far a swipe must travel to open or close the phone navigation sheet. */
-const SHEET_SWIPE = 40;
+const sortOptions: { id: ListOrder; label: string }[] = [
+  { id: "edited", label: "Last modified" },
+  { id: "alpha", label: "Alphabetical" },
+  { id: "created", label: "Date created" },
+  { id: "custom", label: "Custom (drag to reorder)" },
+];
 
 /** The data type a note row carries when dragged onto a notebook (desktop). */
 const NOTE_DRAG = "application/x-palladian-note";
@@ -301,13 +322,14 @@ export function App({
   /** The note row resting open after a swipe; one at a time. */
   const [openSwipe, setOpenSwipe] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
-  const sheetGesture = useRef<number | null>(null);
   const noteList = useRef<HTMLDivElement>(null);
   /** Where a dragged note would land, as a line in the list (custom order). */
   const [reorderLine, setReorderLine] = useState<number | null>(null);
   const { toasts, show: toast, dismiss: dismissToast } = useToasts();
-  const navSheet = useRef<HTMLDialogElement>(null);
+  const navSheet = useNavSheet();
   const search = useRef<HTMLInputElement>(null);
+  /** The phone's search field, there only once asked for. */
+  const [searching, setSearching] = useState(false);
   const [rows, setRows] = useState<NoteSummary[]>([]);
   /** This person's pins, sort orders and custom positions (D102). */
   // Pins and orders as last synced, plus changes the server has not
@@ -342,6 +364,8 @@ export function App({
   const accessEvents = useRef(0);
   const listRequest = useRef(0);
   const writeRequest = useRef(0);
+  /** The last write of a local draft: whether it was stored. */
+  const draftWrite = useRef(Promise.resolve(true));
   const pendingRoute = useRef(routeNoteId());
   /** Bumped when Back or Forward lands on a note the app should open. */
   const [routeTick, setRouteTick] = useState(0);
@@ -945,6 +969,8 @@ export function App({
   ) {
     const request = ++writeRequest.current;
     setSaveState("Saving draft on this device…");
+    let stored = (_: boolean) => {};
+    draftWrite.current = new Promise((resolve) => (stored = resolve));
     try {
       await store.writeDraft({
         accountId: note.accountId,
@@ -958,6 +984,7 @@ export function App({
         // Without a notebook, the server files it in the default notebook.
         ...withNotebook(draftNotebook(note.id)),
       });
+      stored(true);
       if (
         snapshotRef.current.accountId === note.accountId &&
         snapshotRef.current.status !== "revoked" &&
@@ -966,6 +993,7 @@ export function App({
       )
         setSaveState("Draft saved on this device — not saved to server");
     } catch {
+      stored(false);
       if (
         snapshotRef.current.accountId === note.accountId &&
         snapshotRef.current.status !== "revoked" &&
@@ -1491,7 +1519,7 @@ export function App({
       ? "Trash"
       : section.kind === "notebook"
         ? (notebooks.find((n) => n.id === section.id)?.name ?? "Notebook")
-        : "All notes";
+        : "All Notes";
   // Drafts here for notebooks gone from the list, whose owner this tab never
   // saw: ask the server whether this person deleted them. Until it answers,
   // or while offline, ownership is unknown and the drafts stay unavailable
@@ -1587,6 +1615,14 @@ export function App({
           : currentOpen.trashed
             ? "In Trash — restore to edit"
             : channelLabel(channelStatus, !!currentOpen.channel?.ready);
+  /** Said by the dot alone; anything else is also shown in words. */
+  const quietStatus =
+    statusText === "" ||
+    (currentOpen?.kind === "live" &&
+      !currentOpen.trashed &&
+      channelStatus?.kind !== "blocked" &&
+      !(channelStatus?.kind === "offline" && channelStatus.pending) &&
+      !!currentOpen.channel?.ready);
   const sessionStatus =
     statusLabels[snapshot.status] +
     (snapshot.status === "ready" && live && !liveState.connected
@@ -1758,14 +1794,40 @@ export function App({
       : null;
   }
 
+  /** Offline, a notebook that takes no new notes has nothing to offer. */
+  function notebookHasMenu(target: NotebookTarget) {
+    return (
+      liveReady || notebookActions(target, liveReady, notebookDelete).length > 0
+    );
+  }
+  /** A notebook's menu, or All Notes' for null. */
   function openNotebookMenu(
-    id: string,
+    id: string | null,
     anchor: { x: number; y: number } | null,
   ) {
+    if (id === null)
+      return setNotebookMenu({ target: null, actions: [], anchor });
     const target = notebookTarget(id);
-    if (!target) return;
+    if (!target || !notebookHasMenu(target)) return;
     const actions = notebookActions(target, liveReady, notebookDelete);
-    if (actions.length) setNotebookMenu({ target, actions, anchor });
+    setNotebookMenu({ target, actions, anchor });
+  }
+
+  async function createNotebook(name: string) {
+    const current = sessionTicket();
+    const client = liveRef.current?.client;
+    if (!client || !current()) return false;
+    try {
+      const tools = await import("./note-tools");
+      const id = await tools.createNotebook(client, name);
+      if (!current()) return false;
+      navSheet.close();
+      choose({ kind: "notebook", id });
+      return true;
+    } catch (failure) {
+      failed(failure);
+      return false;
+    }
   }
 
   /**
@@ -1779,7 +1841,7 @@ export function App({
       !notebookActions(target, liveReady, notebookDelete).includes(action)
     )
       return toast("That action is no longer available for this notebook.");
-    navSheet.current?.close();
+    navSheet.close();
     try {
       switch (action) {
         case "new":
@@ -1836,11 +1898,11 @@ export function App({
   }, [newNoteIn, section]);
 
   // An open notebook menu closes if its actions change under it.
-  const notebookMenuNow = notebookMenu
+  const notebookMenuNow = notebookMenu?.target
     ? notebookTarget(notebookMenu.target.id)
     : null;
   const notebookMenuStale =
-    !!notebookMenu &&
+    !!notebookMenu?.target &&
     (!notebookMenuNow ||
       notebookActions(notebookMenuNow, liveReady, notebookDelete).join() !==
         notebookMenu.actions.join());
@@ -1888,7 +1950,7 @@ export function App({
     );
     setViewState("settings");
     setSettingsTab(tab);
-    navSheet.current?.close();
+    navSheet.close();
   }
   /** Wide screens switch tabs in place; the phone list pushes each tab. */
   function selectTab(tab: SettingsTab) {
@@ -1903,7 +1965,7 @@ export function App({
     setSettingsTab(null);
   }
   function leaveSettings() {
-    navSheet.current?.close();
+    navSheet.close();
     if (view !== "settings") return;
     const depth = settingsDepth();
     if (depth > 0) return history.go(-depth);
@@ -1916,120 +1978,69 @@ export function App({
   function choose(next: Section) {
     setSection(next);
     setRowLimit(60);
+    // A search belongs to the list it was made in.
+    setQuery("");
+    setSearching(false);
     leaveSettings();
   }
+  /** In the tap itself, or an iPhone does not raise the keyboard. */
+  function openSearch() {
+    flushSync(() => setSearching(true));
+    search.current?.focus();
+  }
 
+  const navCurrent: NavCurrent =
+    view === "settings" ? { kind: "settings" } : section;
   const navigation = (
-    <>
-      <div className="wordmark">palladian</div>
-      <p className="nav-label">Collections</p>
-      <button
-        className={
-          view === "notes" && section.kind === "all"
-            ? "nav-item active"
-            : "nav-item"
+    <Navigation
+      phone={phone}
+      current={navCurrent}
+      total={
+        permitted ? rows.filter((r) => r.accountId === accountId).length : 0
+      }
+      notebooks={notebooks.map((notebook) => ({
+        id: notebook.id,
+        name: notebook.name,
+        title:
+          notebook.role === "owner"
+            ? notebook.name
+            : `${notebook.name} — shared by ${notebook.ownerName}`,
+        count: counts.get(notebook.id) ?? 0,
+        shared: notebook.role !== "owner",
+        hasMenu: notebookHasMenu(notebook),
+      }))}
+      canCreate={liveReady}
+      dropTarget={dropTarget}
+      onOpen={(target) => {
+        if (target.kind !== "settings") {
+          // On a phone the list is a place of its own: leave the note for it.
+          if (phone && currentOpen) closeOpen();
+          return choose(target);
         }
-        onClick={() => choose({ kind: "all" })}
-      >
-        <Icon name="notes" size={17} />
-        <span>All Notes</span>
-        <small>
-          {permitted ? rows.filter((r) => r.accountId === accountId).length : 0}
-        </small>
-      </button>
-      {(notebooks.length > 0 || liveReady) && (
-        <p className="nav-label nav-label-row">
-          Notebooks
-          {liveReady && (
-            <button
-              className="nav-label-action"
-              aria-label="New notebook"
-              title="New notebook"
-              onClick={() => setDialog({ kind: "notebook", notebookId: null })}
-            >
-              <Icon name="plus" size={14} />
-            </button>
-          )}
-        </p>
-      )}
-      {notebooks.map((notebook) => (
-        <NotebookNavItem
-          key={notebook.id}
-          name={notebook.name}
-          title={
-            notebook.role === "owner"
-              ? notebook.name
-              : `${notebook.name} — shared by ${notebook.ownerName}`
-          }
-          count={counts.get(notebook.id) ?? 0}
-          shared={notebook.role !== "owner"}
-          active={
-            view === "notes" &&
-            section.kind === "notebook" &&
-            section.id === notebook.id
-          }
-          dropping={dropTarget === notebook.id}
-          hasMenu={
-            notebookActions(
-              {
-                id: notebook.id,
-                name: notebook.name,
-                role: notebook.role,
-                isDefault: notebook.isDefault,
-              },
-              liveReady,
-              notebookDelete,
-            ).length > 0
-          }
-          onSelect={() => choose({ kind: "notebook", id: notebook.id })}
-          onMenu={(anchor) => openNotebookMenu(notebook.id, anchor)}
-          onDragOver={(event) => {
-            if (!liveReady || !event.dataTransfer.types.includes(NOTE_DRAG))
-              return;
-            event.preventDefault();
-            event.dataTransfer.dropEffect = "move";
-            setDropTarget(notebook.id);
-          }}
-          onDragLeave={() =>
-            setDropTarget((current) =>
-              current === notebook.id ? null : current,
-            )
-          }
-          onDrop={(event) => {
-            const noteId = event.dataTransfer.getData(NOTE_DRAG);
-            setDropTarget(null);
-            if (!noteId) return;
-            event.preventDefault();
-            setDialog({ kind: "move", noteId, notebookId: notebook.id });
-          }}
-        />
-      ))}
-      <button
-        className={
-          view === "notes" && section.kind === "trash"
-            ? "nav-item active"
-            : "nav-item"
-        }
-        onClick={() => choose({ kind: "trash" })}
-      >
-        <Icon name="trash" size={17} />
-        <span>Trash</span>
-      </button>
-      <div className="nav-spacer" />
-      <div className="nav-footer">
-        <button
-          className={view === "settings" ? "nav-item active" : "nav-item"}
-          onClick={() =>
-            view === "settings"
-              ? navSheet.current?.close()
-              : openSettings(phone ? null : "account")
-          }
-        >
-          <Icon name="settings" size={17} />
-          <span>Settings</span>
-        </button>
-      </div>
-    </>
+        if (view === "settings") navSheet.close();
+        else openSettings(phone ? null : "account");
+      }}
+      onMenu={openNotebookMenu}
+      onCreate={createNotebook}
+      dropProps={(notebookId) => ({
+        onDragOver: (event) => {
+          if (!liveReady || !event.dataTransfer.types.includes(NOTE_DRAG))
+            return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "move";
+          setDropTarget(notebookId);
+        },
+        onDragLeave: () =>
+          setDropTarget((current) => (current === notebookId ? null : current)),
+        onDrop: (event) => {
+          const noteId = event.dataTransfer.getData(NOTE_DRAG);
+          setDropTarget(null);
+          if (!noteId) return;
+          event.preventDefault();
+          setDialog({ kind: "move", noteId, notebookId });
+        },
+      })}
+    />
   );
 
   const activeNotebook =
@@ -2039,9 +2050,72 @@ export function App({
   const activeTarget = activeNotebook
     ? notebookTarget(activeNotebook.id)
     : null;
-  const activeHasMenu =
-    !!activeTarget &&
-    notebookActions(activeTarget, liveReady, notebookDelete).length > 0;
+  /** The phone's "…" for the list shown. */
+  const listHasMenu =
+    section.kind === "all" || (!!activeTarget && notebookHasMenu(activeTarget));
+
+  /** The order of the list a menu is for: personal, so anyone may change it. */
+  function sortChoice(menu: NotebookMenu): MenuChoice {
+    const list = menu.target?.id ?? "all";
+    return {
+      label: "Sort",
+      value: orderOf(arrangement, list),
+      options: sortOptions.filter(
+        (option) => option.id !== "custom" || menu.target,
+      ),
+      disabled: !liveReady,
+      onChoose: (order) => void changeOrder(list, order as ListOrder),
+    };
+  }
+
+  const sync = syncState();
+  function syncState(): { state: SyncState; title: string } {
+    if (
+      snapshot.status === "expired" ||
+      snapshot.status === "revoked" ||
+      snapshot.status === "signed-out"
+    )
+      return { state: "problem", title: "Not syncing until you sign in again" };
+    const note = currentOpen ? channelStatus : null;
+    if (note?.kind === "blocked")
+      return { state: "problem", title: note.message };
+    if (snapshot.status === "retrying" || (liveReady && !liveConnected))
+      return { state: "offline", title: "Offline, changes are kept here" };
+    if (!liveConnected || note?.kind === "saving" || note?.kind === "syncing")
+      return { state: "syncing", title: "Syncing" };
+    if (
+      currentOpen?.kind === "draft" ||
+      (note?.kind === "offline" && note.pending)
+    )
+      return { state: "offline", title: "This note is only on this device" };
+    return { state: "synced", title: "All changes synced" };
+  }
+  /** Signing in is all that helps when the session has ended. */
+  const needsSignIn =
+    snapshot.status === "expired" ||
+    snapshot.status === "revoked" ||
+    snapshot.status === "signed-out";
+  /**
+   * The way out of anything stuck: store what was typed, then start again.
+   * Typing that could not be stored is only on the screen, so it stays there.
+   */
+  async function reload() {
+    const stored =
+      (await draftWrite.current) &&
+      ((await currentOpen?.channel?.flush()) ?? true);
+    if (stored) location.reload();
+    else
+      toast(
+        "Your latest typing could not be stored on this device. Copy it before you reload.",
+      );
+  }
+  const syncDot = (
+    <SyncDot
+      {...sync}
+      hint={needsSignIn ? "Tap to open Account" : "Tap to reload"}
+      onPress={() => (needsSignIn ? openSettings("account") : void reload())}
+    />
+  );
 
   /**
    * File notes from the list (plan 08 B4): Upload in the phone's bottom bar
@@ -2189,6 +2263,109 @@ export function App({
     if (files[0]) void makeFileNote(files[0]);
   }
 
+  /** Why a note is not a plain synced one, in its row; the dot says the rest. */
+  function rowFlag(row: NoteSummary) {
+    if (draftLost(row))
+      return <small className="row-unavailable">Not available</small>;
+    const flag =
+      row.kind === "draft" && !row.role
+        ? "Local draft"
+        : // Typing in the open note is on its way already.
+          row.kind === "draft" && !(liveConnected && currentOpen?.id === row.id)
+          ? "Unsaved changes"
+          : row.trashed && section.kind !== "trash"
+            ? "In Trash"
+            : row.notebookId &&
+                !visibleNotebookIds.has(row.notebookId) &&
+                !row.trashed &&
+                !isLocalNoteId(row.id)
+              ? "Shared with you"
+              : null;
+    return flag && <small>{flag}</small>;
+  }
+
+  const noteStatus = (
+    <span className={quietStatus ? "save-status sr-only" : "save-status"}>
+      {statusText}
+    </span>
+  );
+  function noteButton(action: ActionId, size: number) {
+    const label = toolbarLabels[action] ?? actionLabels[action];
+    return (
+      <button
+        key={action}
+        type="button"
+        className={phone ? "phone-button" : "icon-button"}
+        aria-label={label}
+        title={label}
+        onClick={() => void runAction(action, openTarget!, "open")}
+      >
+        <Icon name={actionIcons[action]} size={size} />
+      </button>
+    );
+  }
+
+  const menuShown = openMenuView();
+  /** The menu that is open: a note's or a list's. */
+  function openMenuView() {
+    if (menu && !menuStale) {
+      const items = noteMenuItems(menu.actions);
+      return {
+        kind: "note" as const,
+        label: `Actions for ${menu.target.title}`,
+        anchor: menu.anchor,
+        rows: items.length,
+        content: (
+          <MenuRows
+            key={menu.target.id}
+            // The open note says what it is; a row under a finger does not.
+            title={menu.source === "row" ? menu.target.title : undefined}
+            items={items}
+            icons={!phone}
+            onPick={(action) => {
+              setMenu(null);
+              void runAction(action, menu.target, menu.source);
+            }}
+          />
+        ),
+      };
+    }
+    if (notebookMenu && !notebookMenuStale) {
+      const { target, actions, anchor } = notebookMenu;
+      return {
+        kind: "list" as const,
+        label: target
+          ? `Actions for notebook ${target.name}`
+          : "Actions for All Notes",
+        anchor,
+        rows: actions.length + 1,
+        content: (
+          <MenuRows
+            key={target?.id ?? "all"}
+            title={navSheet.open ? (target?.name ?? "All Notes") : undefined}
+            items={actions.map((id) => ({
+              id,
+              label: notebookActionLabels[id],
+              icon: notebookIcons[id],
+              danger: id === "delete",
+            }))}
+            choice={sortChoice(notebookMenu)}
+            icons={!phone}
+            onPick={(action) => {
+              setNotebookMenu(null);
+              if (target) void runNotebookAction(action, target.id);
+            }}
+          />
+        ),
+      };
+    }
+    return null;
+  }
+  /** Phones, and a long press anywhere, get the menu as a sheet. */
+  const menuInSheet = !!menuShown && (phone || !menuShown.anchor);
+  /** Nothing under an open sheet can be reached. */
+  const sheetsOpen = menuInSheet || (phone && navSheet.open);
+
   return (
     <div
       className={[
@@ -2199,33 +2376,35 @@ export function App({
         .filter(Boolean)
         .join(" ")}
     >
-      <aside className="navigation" aria-label="Navigation">
-        {navigation}
-      </aside>
-      <aside className="library" aria-label="Notes library">
+      {!phone && (
+        <aside className="navigation" aria-label="Navigation">
+          {navigation}
+        </aside>
+      )}
+      <aside className="library" aria-label="Notes library" inert={sheetsOpen}>
         <div className="library-notes" hidden={view !== "notes"}>
+          {phone && (
+            <PhoneTopBar notebook={sectionTitle}>
+              {syncDot}
+              {listHasMenu && (
+                <button
+                  type="button"
+                  className="phone-button"
+                  aria-label={
+                    activeNotebook ? "Notebook actions" : "List actions"
+                  }
+                  onClick={() =>
+                    openNotebookMenu(activeNotebook?.id ?? null, null)
+                  }
+                >
+                  <Icon name="more" size={24} />
+                </button>
+              )}
+            </PhoneTopBar>
+          )}
           <header className="library-header">
             <div>
-              <div className="library-title">
-                <h1>{sectionTitle}</h1>
-                {activeNotebook && activeHasMenu && (
-                  <button
-                    type="button"
-                    className="notebook-more"
-                    aria-label="Notebook actions"
-                    title="Notebook actions"
-                    onClick={(event) => {
-                      const box = event.currentTarget.getBoundingClientRect();
-                      openNotebookMenu(activeNotebook.id, {
-                        x: box.left,
-                        y: box.bottom + 4,
-                      });
-                    }}
-                  >
-                    <Icon name="more" size={18} />
-                  </button>
-                )}
-              </div>
+              <h1>{sectionTitle}</h1>
               {section.kind === "trash" && retention !== undefined && (
                 <p className="trash-policy">
                   {retention === 0
@@ -2239,28 +2418,9 @@ export function App({
                       }.`}
                 </p>
               )}
-              {listKey && (
-                <label className="sort-control">
-                  <span>Sort</span>
-                  <select
-                    aria-label="Sort notes"
-                    value={listOrder}
-                    disabled={!liveReady}
-                    onChange={(event) =>
-                      void changeOrder(listKey, event.target.value as ListOrder)
-                    }
-                  >
-                    <option value="edited">Last edited</option>
-                    <option value="alpha">Alphabetical</option>
-                    <option value="created">Date created</option>
-                    {section.kind === "notebook" && (
-                      <option value="custom">Custom order</option>
-                    )}
-                  </select>
-                </label>
-              )}
               <p className="note-count">
-                {visibleRows.length} notes
+                {visibleRows.length}{" "}
+                {visibleRows.length === 1 ? "note" : "notes"}
                 {section.kind === "trash" &&
                   liveReady &&
                   ownTrash.length > 0 && (
@@ -2274,55 +2434,61 @@ export function App({
                       </button>
                     </>
                   )}
-                {activeNotebook && liveReady && (
-                  <>
-                    {" · "}
-                    <button
-                      className="link-button"
-                      onClick={() =>
-                        setDialog({
-                          kind: "notebook",
-                          notebookId: activeNotebook.id,
-                        })
-                      }
-                    >
-                      {activeNotebook.role === "owner" ? "Sharing" : "Members"}
-                    </button>
-                  </>
-                )}
               </p>
             </div>
-            <button
-              onClick={() => {
-                void createNote();
-              }}
-              disabled={
-                !permitted ||
-                section.kind === "trash" ||
-                (activeNotebook !== undefined && activeNotebook.role === "read")
-              }
-              aria-label="New note"
-            >
-              <Icon name="compose" size={21} />
-            </button>
+            {!phone && (
+              <button
+                className="compose"
+                onClick={() => {
+                  void createNote();
+                }}
+                disabled={!permitted || section.kind === "trash"}
+                aria-label="New note"
+                title="New note"
+              >
+                <Icon name="compose" size={21} />
+              </button>
+            )}
           </header>
-          <label className="search">
-            <Icon name="search" size={17} />
-            <span className="sr-only">Search notes</span>
-            <input
-              ref={search}
-              type="search"
-              placeholder="Search notes…"
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setRowLimit(60);
-              }}
-            />
-          </label>
+          {(!phone || searching) && (
+            <div className="search">
+              <Icon name="search" size={15} />
+              <input
+                ref={search}
+                type="search"
+                aria-label="Search notes"
+                placeholder="Search notes…"
+                enterKeyHint="search"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setRowLimit(60);
+                }}
+                onKeyDown={(event) => {
+                  // Results are already there; this puts the keyboard away.
+                  if (event.key === "Enter" && phone)
+                    event.currentTarget.blur();
+                }}
+              />
+              {(phone || query) && (
+                <button
+                  type="button"
+                  aria-label={phone ? "Close search" : "Clear search"}
+                  onClick={() => {
+                    setQuery("");
+                    setRowLimit(60);
+                    if (phone) setSearching(false);
+                    else search.current?.focus();
+                  }}
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          )}
           <div
             ref={noteList}
-            className={fileDrop ? "note-list file-drop" : "note-list"}
+            className="note-list"
             aria-label="Cached notes"
             // A file dropped on the list makes a file note (B4, wide
             // screens, files on). Otherwise drops are left as they were.
@@ -2440,7 +2606,7 @@ export function App({
                         open ? row.id : current === row.id ? null : current,
                       )
                     }
-                    onAction={(action) => void runAction(action, target)}
+                    onAction={(action) => runAction(action, target)}
                     onLongPress={() => openMenu(target, "row", null)}
                     onMenu={(anchor) => openMenu(target, "row", anchor)}
                   >
@@ -2468,50 +2634,47 @@ export function App({
                             <Icon name="pin" size={13} />
                           </span>
                         )}
-                        {draftLost(row)
-                          ? "Unavailable draft"
-                          : row.title || "Untitled"}
+                        {draftLost(row) ? (
+                          "Unavailable draft"
+                        ) : (
+                          <Highlight
+                            text={row.title || "Untitled"}
+                            query={query}
+                          />
+                        )}
                       </strong>
                       <span className="row-detail">
                         <time dateTime={new Date(row.updatedAt).toISOString()}>
                           {smartDate(row.updatedAt)}
                         </time>
-                        {file ? (
+                        {draftLost(row) ? (
                           <span className="row-preview">
-                            <span className="row-file">
-                              {fileNoteLabel(file)}
-                            </span>
-                            {fileNoteRest(row.preview, file)}
+                            Its notebook no longer takes your notes
                           </span>
                         ) : (
-                          <span className="row-preview">
-                            {draftLost(row)
-                              ? "Its notebook no longer takes your notes"
-                              : row.preview || "Empty note"}
-                          </span>
+                          (file || row.preview) && (
+                            <span className="row-preview">
+                              {file && (
+                                <span className="row-file">
+                                  {fileNoteLabel(file)}
+                                </span>
+                              )}
+                              <Highlight
+                                text={
+                                  file
+                                    ? fileNoteRest(row.preview, file)
+                                    : row.preview
+                                }
+                                query={query}
+                              />
+                            </span>
+                          )
+                        )}
+                        {rowFlag(row)}
+                        {book && (
+                          <small className="row-notebook">{book.name}</small>
                         )}
                       </span>
-                      {draftLost(row) ? (
-                        <small className="row-unavailable">Not available</small>
-                      ) : (
-                        row.kind === "draft" && (
-                          <small>
-                            {row.role ? "Unsaved changes" : "Local draft"}
-                          </small>
-                        )
-                      )}
-                      {row.trashed && section.kind !== "trash" && (
-                        <small>In Trash</small>
-                      )}
-                      {book && (
-                        <small className="row-notebook">{book.name}</small>
-                      )}
-                      {row.notebookId &&
-                        !visibleNotebookIds.has(row.notebookId) &&
-                        !row.trashed &&
-                        !isLocalNoteId(row.id) && (
-                          <small>Shared with you</small>
-                        )}
                     </button>
                   </SwipeRow>
                   {actions.length > 0 && (
@@ -2597,9 +2760,16 @@ export function App({
                       else void openRemote(hit.summary.id);
                     }}
                   >
-                    <strong>{hit.summary.title || "Untitled"}</strong>
+                    <strong>
+                      <Highlight
+                        text={hit.summary.title || "Untitled"}
+                        query={query}
+                      />
+                    </strong>
                     <span className="row-detail">
-                      <span className="row-preview">{hit.excerpt}</span>
+                      <span className="row-preview">
+                        <Highlight text={hit.excerpt} query={query} />
+                      </span>
                     </span>
                   </button>
                 ))}
@@ -2611,24 +2781,35 @@ export function App({
                   ? "Connect an account to open its cached library."
                   : section.kind === "trash"
                     ? "Trash is empty."
-                    : "No matching notes cached here yet."}
+                    : query.trim()
+                      ? "No notes match."
+                      : "No notes here yet."}
               </p>
             )}
           </div>
-          <footer className="connection-footer">
-            <button
-              type="button"
-              className="connection-status"
-              title="Account and connection settings"
-              onClick={() => openSettings("account")}
-            >
-              <span role="status" data-testid="session-status">
-                {sessionStatus}
-              </span>
-            </button>
-            {snapshot.error && <p>{snapshot.error}</p>}
-          </footer>
+          <span role="status" data-testid="session-status" className="sr-only">
+            {sessionStatus}
+          </span>
+          {(needsSignIn || snapshot.error) && (
+            <footer className="connection-footer">
+              {needsSignIn && (
+                <button
+                  type="button"
+                  className="connection-status"
+                  onClick={() => openSettings("account")}
+                >
+                  {sessionStatus}
+                </button>
+              )}
+              {snapshot.error && <p>{snapshot.error}</p>}
+            </footer>
+          )}
         </div>
+        {fileDrop && (
+          <div className="drop-overlay">
+            <span>Drop to add a file</span>
+          </div>
+        )}
         <div className="settings-rail" hidden={view !== "settings"}>
           <button className="settings-back" onClick={leaveSettings}>
             <Icon name="back" size={15} />
@@ -2649,83 +2830,34 @@ export function App({
             </button>
           ))}
         </div>
-        <div
-          className="mobile-home-bar"
-          hidden={view !== "notes"}
-          // Touch events, not pointer events: a vertical drag becomes a
-          // scroll gesture, which cancels the pointer before it ends.
-          onTouchStart={(event) => {
-            sheetGesture.current = event.touches[0]?.clientY ?? null;
-          }}
-          onTouchEnd={(event) => {
-            // A swipe up from the bottom bar opens the navigation sheet.
-            const start = sheetGesture.current;
-            const end = event.changedTouches[0]?.clientY;
-            sheetGesture.current = null;
-            if (
-              start !== null &&
-              end !== undefined &&
-              start - end > SHEET_SWIPE
-            )
-              navSheet.current?.showModal();
-          }}
-        >
-          <button
-            className="sheet-handle"
-            aria-label="Open navigation"
-            onClick={() => navSheet.current?.showModal()}
-          >
-            <span />
-          </button>
-          {fileNotesOn && (
-            // No `accept` or `capture`, so iOS offers all its sources
-            // (Deltos DEC-0008); one file makes one note.
-            <input
-              ref={fileNoteInput}
-              className="file-note-input"
-              type="file"
-              tabIndex={-1}
-              aria-hidden="true"
-              onChange={(event) => {
-                const chosen = event.target.files?.[0];
-                event.target.value = "";
-                if (chosen) void makeFileNote(chosen);
-              }}
-            />
-          )}
-          <div className="mobile-home-actions">
-            <button
-              aria-label="New note"
-              onClick={() => {
-                void createNote();
-              }}
-              disabled={!permitted || section.kind === "trash"}
-            >
-              <Icon name="compose" size={22} />
-              <span>New</span>
-            </button>
-            {fileNotesOn && (
-              <button
-                aria-label="Upload a file"
-                disabled={!!fileNoteBlocked}
-                onClick={() => fileNoteInput.current?.click()}
-              >
-                <Icon name="upload" size={22} />
-                <span>Upload</span>
-              </button>
-            )}
-            <button onClick={() => navSheet.current?.showModal()}>
-              <Icon name="menu" size={22} />
-              <span>Menu</span>
-            </button>
-            <button onClick={() => search.current?.focus()}>
-              <Icon name="search" size={22} />
-              <span>Search</span>
-            </button>
-          </div>
-        </div>
+        {phone && view === "notes" && (
+          <PhoneBottomBar
+            sheet={navSheet}
+            canCreate={permitted && section.kind !== "trash"}
+            onNew={() => void createNote()}
+            onSearch={openSearch}
+            onUpload={fileNotesOn ? () => fileNoteInput.current?.click() : null}
+            uploadBlocked={!!fileNoteBlocked}
+          />
+        )}
+        {phone && fileNotesOn && (
+          // No `accept` or `capture`, so iOS offers all its sources
+          // (Deltos DEC-0008); one file makes one note.
+          <input
+            ref={fileNoteInput}
+            className="file-note-input"
+            type="file"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(event) => {
+              const chosen = event.target.files?.[0];
+              event.target.value = "";
+              if (chosen) void makeFileNote(chosen);
+            }}
+          />
+        )}
       </aside>
-      <main className="note-surface">
+      <main className="note-surface" inert={sheetsOpen}>
         {error && (
           <p className="error" role="alert">
             {error}
@@ -2734,61 +2866,55 @@ export function App({
         <section className="note-content-region" hidden={view !== "notes"}>
           {currentOpen ? (
             <>
-              <div className="note-toolbar">
-                <button className="back-button" onClick={closeOpen}>
-                  <Icon name="back" size={18} />
-                  All notes
-                </button>
-
-                <button
-                  className="mobile-note-menu"
-                  aria-label="Open navigation"
-                  onClick={() => navSheet.current?.showModal()}
-                >
-                  <Icon name="menu" size={20} />
-                </button>
-                <span className="save-status">{statusText}</span>
-                {openActions.length > 0 && (
-                  <span className="note-actions">
-                    {openActions
-                      .filter((action) => toolbarIcons.includes(action))
-                      .map((action) => (
-                        <button
-                          key={action}
-                          className="icon-button wide-only"
-                          aria-label={
-                            toolbarLabels[action] ?? actionLabels[action]
-                          }
-                          title={toolbarLabels[action] ?? actionLabels[action]}
-                          onClick={() =>
-                            void runAction(action, openTarget!, "open")
-                          }
-                        >
-                          <Icon name={actionIcons[action]} size={18} />
-                        </button>
-                      ))}
+              {phone ? (
+                <PhoneTopBar notebook={sectionTitle} onBack={closeOpen}>
+                  {syncDot}
+                  {phoneIcons
+                    .filter((action) => openActions.includes(action))
+                    .map((action) => noteButton(action, 20))}
+                  {openActions.length > 0 && (
                     <button
-                      className="icon-button more"
+                      type="button"
+                      className="phone-button"
                       aria-label="More actions"
-                      title="More actions"
-                      onClick={(event) => {
-                        const box = event.currentTarget.getBoundingClientRect();
-                        openMenu(
-                          openTarget!,
-                          "open",
-                          { x: box.right - 230, y: box.bottom + 4 },
-                          // Wide screens show the main actions as buttons.
-                          phone
-                            ? undefined
-                            : (action) => !toolbarIcons.includes(action),
-                        );
-                      }}
+                      onClick={() => openMenu(openTarget!, "open", null)}
                     >
-                      <Icon name="more" size={18} />
+                      <Icon name="more" size={24} />
                     </button>
+                  )}
+                </PhoneTopBar>
+              ) : (
+                <div className="note-toolbar">
+                  {noteStatus}
+                  <span className="note-actions">
+                    {syncDot}
+                    {toolbarIcons
+                      .filter((action) => openActions.includes(action))
+                      .map((action) => noteButton(action, 18))}
+                    {openActions.length > 0 && (
+                      <button
+                        type="button"
+                        className="icon-button more"
+                        aria-label="More actions"
+                        title="More actions"
+                        onClick={(event) => {
+                          const box =
+                            event.currentTarget.getBoundingClientRect();
+                          openMenu(
+                            openTarget!,
+                            "open",
+                            { x: box.right - 230, y: box.bottom + 4 },
+                            (action) => !toolbarIcons.includes(action),
+                          );
+                        }}
+                      >
+                        <Icon name="more" size={18} />
+                      </button>
+                    )}
                   </span>
-                )}
-              </div>
+                </div>
+              )}
+              {phone && noteStatus}
               <EditorSurface
                 key={currentOpen.key + ":" + currentOpen.generation}
                 editedLabel={
@@ -2820,17 +2946,7 @@ export function App({
               />
             </>
           ) : (
-            <div className="welcome">
-              <p>Select a note to start reading.</p>
-              <button
-                disabled={!permitted}
-                onClick={() => {
-                  void createNote();
-                }}
-              >
-                New note
-              </button>
-            </div>
+            <p className="welcome">Select a note</p>
           )}
         </section>
         <section className="settings-region" hidden={view !== "settings"}>
@@ -2959,66 +3075,46 @@ export function App({
           </Suspense>
         </PanelBoundary>
       )}
-      {menu && !menuStale && (
-        <ActionMenu
-          title={menu.target.title}
-          items={noteMenuItems(menu.actions)}
-          anchor={menu.anchor}
-          sheet={phone || menu.anchor === null}
-          onPick={(action) => void runAction(action, menu.target, menu.source)}
-          onClose={() => setMenu(null)}
-        />
+      {menuShown &&
+        !menuInSheet &&
+        (menuShown.kind === "note" ? (
+          <PointerMenu
+            label={menuShown.label}
+            anchor={menuShown.anchor!}
+            rows={menuShown.rows}
+            onClose={() => setMenu(null)}
+          >
+            {menuShown.content}
+          </PointerMenu>
+        ) : (
+          <PointerMenu
+            label={menuShown.label}
+            anchor={menuShown.anchor!}
+            rows={menuShown.rows}
+            onClose={() => setNotebookMenu(null)}
+          >
+            {menuShown.content}
+          </PointerMenu>
+        ))}
+      {phone && (
+        <>
+          {view === "notes" && <NavHandle sheet={navSheet} />}
+          <NavSheet sheet={navSheet} covered={menuInSheet}>
+            {navigation}
+          </NavSheet>
+        </>
       )}
-      {notebookMenu && !notebookMenuStale && (
-        <ActionMenu
-          title={notebookMenu.target.name}
-          label={`Actions for notebook ${notebookMenu.target.name}`}
-          items={notebookMenu.actions.map((id) => ({
-            id,
-            label: notebookActionLabels[id],
-            icon: notebookIcons[id],
-            danger: id === "delete",
-          }))}
-          anchor={notebookMenu.anchor}
-          sheet={phone || notebookMenu.anchor === null}
-          onPick={(action) =>
-            void runNotebookAction(action, notebookMenu.target.id)
-          }
-          onClose={() => setNotebookMenu(null)}
-        />
-      )}
-      <ToastHost toasts={toasts} dismiss={dismissToast} />
-      <dialog
-        ref={navSheet}
-        className="mobile-nav-sheet"
-        aria-label="Navigation"
-        onTouchStart={(event) => {
-          // A swipe down closes the sheet when its list is at the top.
-          sheetGesture.current =
-            event.currentTarget.scrollTop <= 0
-              ? (event.touches[0]?.clientY ?? null)
-              : null;
-        }}
-        onTouchEnd={(event) => {
-          const start = sheetGesture.current;
-          const end = event.changedTouches[0]?.clientY;
-          sheetGesture.current = null;
-          if (start !== null && end !== undefined && end - start > SHEET_SWIPE)
-            navSheet.current?.close();
-        }}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) navSheet.current?.close();
+      <Sheet
+        open={menuInSheet}
+        label={menuShown?.label ?? ""}
+        onClose={() => {
+          setMenu(null);
+          setNotebookMenu(null);
         }}
       >
-        <button
-          className="sheet-handle"
-          aria-label="Close navigation"
-          onClick={() => navSheet.current?.close()}
-        >
-          <span />
-        </button>
-        {navigation}
-      </dialog>
+        {menuShown?.content}
+      </Sheet>
+      <ToastHost toasts={toasts} dismiss={dismissToast} />
     </div>
   );
 }

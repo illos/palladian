@@ -423,7 +423,7 @@ test("Title placeholder, caret at the end, and tapping below the text", async ({
 
   // Reopening a note with text puts the caret at its end.
   if (isMobile(info.project.name)) {
-    await page.getByRole("button", { name: "All notes", exact: true }).click();
+    await page.getByRole("button", { name: "Back to All Notes" }).click();
   } else {
     await page.getByRole("button", { name: /Welcome to your notes/ }).click();
   }

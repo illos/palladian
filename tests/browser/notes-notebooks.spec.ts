@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { settled } from "./support";
 
 /**
  * Notebook menus and counts (plan 08, A5) in fixture mode. The session
@@ -79,9 +80,9 @@ async function seed(page: Page) {
 /** The navigation: the sidebar on wide screens, the sheet on phones. */
 async function navigation(page: Page, phone: boolean) {
   if (!phone) return page.locator("aside.navigation");
-  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "Open navigation" }).click();
   const sheet = page.getByRole("dialog", { name: "Navigation" });
-  await expect(sheet).toBeVisible();
+  await settled(sheet);
   return sheet;
 }
 
@@ -112,10 +113,13 @@ test("notebooks show how many notes this device has in them, Trash left out", as
   await seed(page);
   const nav = await navigation(page, info.project.name.includes("mobile"));
   const count = (name: string) =>
-    nav.locator(".nav-row", { hasText: name }).locator(".nav-count");
+    nav
+      .locator(".nav-row")
+      .filter({ has: page.getByRole("button", { name, exact: true }) })
+      .locator(".nav-count");
   await expect(count("Journal")).toHaveText("1");
   await expect(count("Notes")).toHaveText("1");
-  await expect(count("Recipes")).toHaveText("0");
+  await expect(count("Recipes Shared")).toHaveText("0");
   // The count is a visual aid; the notebook keeps its plain name.
   await expect(
     nav.getByRole("button", { name: "Journal", exact: true }),
@@ -125,7 +129,7 @@ test("notebooks show how many notes this device has in them, Trash left out", as
   ).toBeVisible();
 });
 
-test("wide screens: right-click, the hover … and the menu key open a notebook's menu", async ({
+test("wide screens: right-click, the menu key and the … beside it open a notebook's menu", async ({
   page,
 }, info) => {
   test.skip(info.project.name.includes("mobile"), "wide layout");
@@ -139,18 +143,12 @@ test("wide screens: right-click, the hover … and the menu key open a notebook'
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   // Right-click did not open the notebook.
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All notes");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Notes");
 
   const row = (name: string) =>
     nav.locator(".nav-row").filter({
       has: page.getByRole("button", { name, exact: true }),
     });
-  await journal.hover();
-  await row("Journal").locator(".nav-more").click();
-  await expect(menu).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(menu).toBeHidden();
-
   await journal.focus();
   await page.keyboard.press("Shift+F10");
   await expect(menu).toBeVisible();
@@ -162,7 +160,7 @@ test("wide screens: right-click, the hover … and the menu key open a notebook'
   // The new note waits in Journal as a draft on this device.
   await expect(row("Journal").locator(".nav-count")).toHaveText("2");
 
-  // The list header's … opens the same menu.
+  // Now Journal is open, the … beside it opens the same menu.
   await page.getByRole("button", { name: "Notebook actions" }).click();
   await expect(menu.getByRole("menuitem")).toHaveText(["New note here"]);
   await page.keyboard.press("Escape");
@@ -192,11 +190,11 @@ test("phones: a long press on a notebook in the navigation opens its sheet", asy
   await expect(menu).toBeVisible();
   // An editor's notebook, offline: a new note only.
   await expect(menu.getByRole("menuitem")).toHaveText(["New note here"]);
-  await menu.getByRole("button", { name: "Cancel" }).click();
+  await menu.getByRole("button", { name: "Close" }).click();
   await expect(menu).toBeHidden();
   // The long press did not open the notebook.
   await expect(sheet).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All notes");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Notes");
 
   // A read-only notebook offers nothing offline.
   const recipes = sheet.getByRole("button", { name: /^Recipes/ });
@@ -207,7 +205,7 @@ test("phones: a long press on a notebook in the navigation opens its sheet", asy
   // Nor did that long press open it.
   await expect(sheet).toBeVisible();
 
-  // The notebook's list header has the same menu.
+  // The … above the notebook's list opens the same menu.
   await sheet.getByRole("button", { name: "Journal", exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Journal");
@@ -266,7 +264,7 @@ test("review round 1, F1: a notebook removed elsewhere stops being shown", async
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Journal");
   // Another device deleted Journal: the next access snapshot leaves it out.
   await listNotebooks(page, ["book-notes", "book-team", "book-recipes"]);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All notes");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All Notes");
   await expect(
     page.getByRole("button", { name: "Notebook actions" }),
   ).toHaveCount(0);
@@ -289,7 +287,7 @@ test("review round 1, F1: a new note never goes to a notebook that does not take
       .click();
   else
     await page
-      .locator(".welcome")
+      .locator(".library-header")
       .getByRole("button", { name: "New note" })
       .click();
   await expect(
@@ -360,7 +358,7 @@ async function typeNewNote(page: Page, phone: boolean, text: string) {
     )
     .toBe(true);
   // Leave the note so the list shows (phones show one or the other).
-  if (phone) await page.getByRole("button", { name: "All notes" }).click();
+  if (phone) await page.getByRole("button", { name: /^Back to/ }).click();
 }
 
 /** Local drafts' IDs by title, read from the device store (not the screen). */
@@ -603,8 +601,8 @@ test("review round 4, R4-2: conflict copies stay available through their source,
       await expect(row).toContainText(text);
       await row.locator(".note-row").click();
       await expect(editor).toContainText(text);
-      if (await page.getByRole("button", { name: "All notes" }).isVisible())
-        await page.getByRole("button", { name: "All notes" }).click();
+      const back = page.getByRole("button", { name: /^Back to/ });
+      if (await back.isVisible()) await back.click();
     }
   };
   await check();

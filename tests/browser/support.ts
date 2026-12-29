@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * Paste and copy use the Markdown code, which loads after the editor. Importing
@@ -15,5 +15,13 @@ export async function markdownLoaded(page: Page) {
   await page.evaluate(
     async (url) => void (await import(/* @vite-ignore */ url!)),
     await address.jsonValue(),
+  );
+}
+
+/** Wait until an element has finished sliding into place. */
+export async function settled(element: Locator) {
+  await expect(element).toBeVisible();
+  await element.evaluate((node) =>
+    Promise.all(node.getAnimations().map((animation) => animation.finished)),
   );
 }

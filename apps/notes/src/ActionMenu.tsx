@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icons";
 import { actionLabels, type ActionId } from "./note-actions";
 import { actionIcons } from "./SwipeRow";
@@ -9,6 +9,15 @@ export interface MenuItem<Id extends string> {
   label: string;
   icon: IconName;
   danger?: boolean;
+}
+
+/** A setting in a menu: a row with its value that opens in place. */
+export interface MenuChoice {
+  label: string;
+  value: string;
+  options: readonly { id: string; label: string }[];
+  disabled: boolean;
+  onChoose: (id: string) => void;
 }
 
 /** A note's actions as menu entries. */
@@ -22,102 +31,141 @@ export function noteMenuItems(actions: ActionId[]): MenuItem<ActionId>[] {
 }
 
 /**
- * A note's or notebook's actions: a bottom sheet on phones, a small menu at
- * the pointer or button on wider screens. Escape, the backdrop and Cancel
- * close it.
+ * The entries of a menu. In a phone's sheet they are words only, as in Deltos;
+ * the small menu on wide screens has icons.
  */
-export function ActionMenu<Id extends string>({
+export function MenuRows<Id extends string>({
   title,
-  label,
   items,
-  anchor,
-  sheet,
+  choice,
+  icons = false,
   onPick,
-  onClose,
 }: {
-  title: string;
-  /** The dialog's accessible name; "Actions for <title>" by default. */
-  label?: string;
+  /** What the menu is for, when the page does not already say. */
+  title?: string | undefined;
   items: MenuItem<Id>[];
-  /** Where a desktop menu opens; ignored for the phone sheet. */
-  anchor: { x: number; y: number } | null;
-  sheet: boolean;
+  choice?: MenuChoice | undefined;
+  icons?: boolean;
   onPick: (action: Id) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="menu-rows">
+      {title && <p className="menu-title">{title}</p>}
+      {items.length > 0 && (
+        <div role="menu">
+          {items.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="menuitem"
+              className={item.danger ? "menu-row danger-text" : "menu-row"}
+              onClick={() => onPick(item.id)}
+            >
+              {icons && <Icon name={item.icon} size={18} />}
+              <span className="menu-label">{item.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {choice && (
+        <>
+          <button
+            type="button"
+            className="menu-row"
+            aria-expanded={expanded}
+            disabled={choice.disabled}
+            onClick={() => setExpanded((now) => !now)}
+          >
+            {icons && <Icon name="sort" size={18} />}
+            <span className="menu-label">{choice.label}</span>
+            <span className="menu-value">
+              {choice.options.find((o) => o.id === choice.value)?.label}
+            </span>
+            <span className="menu-chevron" aria-hidden="true">
+              {expanded ? "▾" : "›"}
+            </span>
+          </button>
+          {expanded && (
+            <div
+              className="menu-options"
+              role="radiogroup"
+              aria-label={choice.label}
+            >
+              {choice.options.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={option.id === choice.value}
+                  onClick={() => {
+                    choice.onChoose(option.id);
+                    setExpanded(false);
+                  }}
+                >
+                  <span className="menu-check" aria-hidden="true">
+                    {option.id === choice.value ? "✓" : ""}
+                  </span>
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A small menu at the pointer or button, for wide screens. Escape and a click
+ * outside close it. Phones use `Sheet`.
+ */
+export function PointerMenu({
+  label,
+  anchor,
+  rows,
+  onClose,
+  children,
+}: {
+  label: string;
+  anchor: { x: number; y: number };
+  /** How many entries it has, to keep it on screen. */
+  rows: number;
   onClose: () => void;
+  children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  /**
-   * The click that ends the long press which opened the sheet lands on
-   * whatever is under the finger: the backdrop or one of the actions. Only a
-   * press that starts once the menu is open counts; keyboard clicks always do.
-   */
-  const pressedBackdrop = useRef(false);
-  const pressed = useRef(false);
+  const pressedOutside = useRef(false);
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     dialog.showModal();
-    dialog.querySelector("button")?.focus();
+    dialog.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
   }, []);
-  // Keep a desktop menu on screen.
-  const style =
-    !sheet && anchor
-      ? {
-          left: Math.min(anchor.x, innerWidth - 240),
-          top: Math.min(anchor.y, innerHeight - (items.length * 40 + 60)),
-        }
-      : undefined;
   return (
     <dialog
       ref={ref}
-      className={sheet ? "action-sheet" : "action-menu"}
-      aria-label={label ?? `Actions for ${title}`}
-      style={style}
+      className="action-menu"
+      aria-label={label}
+      style={{
+        left: Math.max(8, Math.min(anchor.x, innerWidth - 248)),
+        top: Math.max(8, Math.min(anchor.y, innerHeight - (rows * 40 + 60))),
+      }}
       onCancel={(event) => {
         event.preventDefault();
         onClose();
       }}
       onPointerDown={(event) => {
-        pressed.current = true;
-        pressedBackdrop.current = event.target === event.currentTarget;
+        pressedOutside.current = event.target === event.currentTarget;
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget && pressedBackdrop.current)
+        if (event.target === event.currentTarget && pressedOutside.current)
           onClose();
-        pressedBackdrop.current = false;
+        pressedOutside.current = false;
       }}
     >
-      {sheet && <p className="action-title">{title}</p>}
-      <div role="menu">
-        {items.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="menuitem"
-            className={item.danger ? "danger-text" : ""}
-            onClick={(event) => {
-              if (event.detail !== 0 && !pressed.current) return;
-              onClose();
-              onPick(item.id);
-            }}
-          >
-            <Icon name={item.icon} size={18} />
-            {item.label}
-          </button>
-        ))}
-      </div>
-      {sheet && (
-        <button
-          type="button"
-          className="action-cancel"
-          onClick={(event) => {
-            if (event.detail !== 0 && !pressed.current) return;
-            onClose();
-          }}
-        >
-          Cancel
-        </button>
-      )}
+      {children}
     </dialog>
   );
 }

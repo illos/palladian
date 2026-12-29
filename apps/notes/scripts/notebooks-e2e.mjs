@@ -257,8 +257,8 @@ try {
   );
   step("right-click → Name and description renames and describes Journal");
 
-  // Set as default from the hover "…".
-  await navItem("Diary").hover();
+  // Set as default from the "…" beside the open notebook.
+  await navItem("Diary").click();
   await navRow("Diary").locator(".nav-more").click();
   await menu("Diary").getByRole("menuitem", { name: "Set as default" }).click();
   await expect(page.getByText(/now go to “Diary”/)).toBeVisible();
@@ -274,9 +274,9 @@ try {
     menu("Diary").getByRole("menuitem", { name: "Set as default" }),
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
-  step("hover … → Set as default; the default no longer offers it");
+  step("… → Set as default; the default no longer offers it");
 
-  // New note here, from the list header's "…".
+  // New note here, from the "…" beside the open notebook.
   await navItem("Diary").click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Diary");
   await nav.getByRole("button", { name: /^All Notes/ }).click();
@@ -388,7 +388,7 @@ try {
     timeout: 20_000,
   });
   // Review round 1, F1: Bea's device stops showing the deleted notebook.
-  await expect(bea.getByRole("heading", { level: 1 })).toHaveText("All notes", {
+  await expect(bea.getByRole("heading", { level: 1 })).toHaveText("All Notes", {
     timeout: 20_000,
   });
   step(
@@ -442,7 +442,7 @@ try {
   await phone.getByRole("button", { name: "Sign in", exact: true }).click();
   await connected(phone);
   await dismissPasskeyOffer(phone);
-  await phone.getByRole("button", { name: "Menu", exact: true }).click();
+  await phone.getByRole("button", { name: "Open navigation" }).click();
   const sheet = phone.getByRole("dialog", { name: "Navigation" });
   const archiveItem = sheet.getByRole("button", {
     name: "Archive",
@@ -500,8 +500,8 @@ try {
   await expect(
     phone.getByRole("textbox", { name: "Note content" }),
   ).toContainText("What happened on Monday", { timeout: 20_000 });
-  await phone.getByRole("button", { name: "All notes" }).click();
-  await phone.getByRole("button", { name: "Menu", exact: true }).click();
+  await phone.getByRole("button", { name: /^Back to/ }).click();
+  await phone.getByRole("button", { name: "Open navigation" }).click();
   const laterItem = sheet.getByRole("button", { name: "Later", exact: true });
   await expect(laterItem).toBeVisible({ timeout: 20_000 });
   await laterItem.click();
@@ -581,9 +581,9 @@ try {
   await expect(
     phone.getByRole("textbox", { name: "Note content" }),
   ).toContainText("Offline in Later");
-  await phone.getByRole("button", { name: "All notes" }).click();
+  await phone.getByRole("button", { name: /^Back to/ }).click();
   await expect(phone.getByRole("heading", { level: 1 })).toHaveText(
-    "All notes",
+    "All Notes",
     { timeout: 20_000 },
   );
   await expect(

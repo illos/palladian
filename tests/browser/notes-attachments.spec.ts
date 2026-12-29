@@ -1044,7 +1044,9 @@ function cachedObjects(page: Page) {
   });
 }
 
-test("signing out clears the attachment bytes in memory", async ({ page }) => {
+test("signing out clears the attachment bytes in memory", async ({
+  page,
+}, info) => {
   await page.goto("/?fixture=seed&session=ready");
   await expect(
     page.getByRole("button", { name: /Welcome to your notes/ }),
@@ -1067,7 +1069,11 @@ test("signing out clears the attachment bytes in memory", async ({ page }) => {
     );
   }, IMAGE);
   expect(await cachedObjects(page)).toEqual([IMAGE]);
-  await page.locator(".connection-status").click();
+  if (info.project.name.includes("mobile"))
+    await page.getByRole("button", { name: "Open navigation" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  if (info.project.name.includes("mobile"))
+    await page.getByRole("button", { name: "Account", exact: true }).click();
   await page.getByRole("button", { name: "Sign out…" }).click();
   await page.getByRole("button", { name: "Sign out of this device" }).click();
   await expect.poll(() => cachedObjects(page)).toEqual([]);

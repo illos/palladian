@@ -132,12 +132,13 @@ async function fingers(page) {
         await send("touchMove", x + (dx * i) / 12, y);
         await page.waitForTimeout(20);
       }
-      // Hold briefly so the release is a drag, not a flick.
-      await page.waitForTimeout(120);
       await send("touchEnd", x + dx, y);
     },
   };
 }
+
+/** The actions of the row resting open. */
+const resting = ".swipe-back:not([inert]) .swipe-actions";
 
 async function center(locator) {
   const box = await locator.boundingBox();
@@ -421,15 +422,13 @@ try {
 
   at = await center(phoneNote(ids.Echo));
   await touch.swipe(at.x, at.y, -120);
-  const share = phone.locator(".swipe-actions.trailing").getByRole("button", {
+  const share = phone.locator(`${resting}.trailing`).getByRole("button", {
     name: "Share",
   });
   await expect(share).toBeVisible();
   await shot(phone, "phone-swipe-left-rest");
   await expect(
-    phone
-      .locator(".swipe-actions.trailing")
-      .getByRole("button", { name: "Move" }),
+    phone.locator(`${resting}.trailing`).getByRole("button", { name: "Move" }),
   ).toBeVisible();
   await share.click();
   await expect(phone.getByRole("dialog", { name: /Share/ })).toBeVisible();
@@ -439,14 +438,14 @@ try {
   at = await center(phoneNote(ids.Echo));
   await touch.swipe(at.x, at.y, 120);
   await phone
-    .locator(".swipe-actions.leading")
-    .getByRole("button", { name: "Duplicate" })
+    .locator(`${resting}.leading`)
+    .getByRole("button", { name: "Copy" })
     .click();
   await expect(phone.getByText("Duplicated")).toBeVisible();
   await expect(phone.getByRole("button", { name: /^Echo\b/ })).toHaveCount(2, {
     timeout: 20_000,
   });
-  step("phone: a right swipe rests on Duplicate");
+  step("phone: a right swipe rests on Copy");
 
   // Toasts sit over the bottom of the list until they time out.
   await expect(phone.locator(".toast")).toHaveCount(0, { timeout: 8_000 });
@@ -471,7 +470,7 @@ try {
   at = await center(phoneRow("Bravo"));
   await touch.swipe(at.x, at.y, 120);
   await phone
-    .locator(".swipe-actions.leading")
+    .locator(`${resting}.leading`)
     .getByRole("button", { name: "Restore" })
     .click();
   await expect(phone.getByText("Restored")).toBeVisible();
@@ -482,21 +481,20 @@ try {
 
   await phone.getByRole("button", { name: "Open navigation" }).first().click();
   await phone.getByRole("button", { name: "All Notes" }).click();
-  // Clear of toasts and the bottom bar: the list header (with Sort) is
-  // taller since A6, which puts Charlie near the bottom of the screen.
+  // Clear of toasts and the bottom bar.
   await expect(phone.locator(".toast")).toHaveCount(0, { timeout: 8_000 });
   await phoneRow("Charlie").evaluate((row) =>
     row.scrollIntoView({ block: "center" }),
   );
   at = await center(phoneRow("Charlie"));
   await touch.dragAndHold(at.x, at.y, -40, 1000);
-  await expect(phone.locator(".swipe-actions")).toHaveCount(0);
+  await expect(phone.locator(resting)).toHaveCount(0);
   step("phone: a short drag held still before release does not open the row");
 
   // The row resting open follows its actions when they change (review F6).
   at = await center(phoneRow("Charlie"));
   await touch.swipe(at.x, at.y, -120);
-  const trailing = phone.locator(".swipe-actions.trailing");
+  const trailing = phone.locator(`${resting}.trailing`);
   await expect(trailing.getByRole("button", { name: "Move" })).toBeVisible();
   await convex(page, "mutation", "notes:trash", { noteId: ids.Charlie });
   await expect(trailing.getByRole("button", { name: "Move" })).toHaveCount(0, {

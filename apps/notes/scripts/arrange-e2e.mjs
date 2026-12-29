@@ -119,11 +119,28 @@ async function expectOrder(page, expected) {
   await expect.poll(() => titles(page), { timeout: 20_000 }).toEqual(expected);
 }
 
-/** Live sync is running once the sort control is enabled. */
+/** Live sync is running once a notebook can be made. */
 async function live(page) {
-  await expect(page.getByRole("combobox", { name: "Sort notes" })).toBeEnabled({
-    timeout: 20_000,
-  });
+  await expect(page.locator(".nav-new")).toBeAttached({ timeout: 20_000 });
+}
+
+/** The … menu of the list shown, with its Sort row. */
+async function sortMenu(page) {
+  await page.getByRole("button", { name: /^(List|Notebook) actions$/ }).click();
+  return page
+    .getByRole("dialog", { name: /^Actions for/ })
+    .getByRole("button", { name: /^Sort/ });
+}
+
+async function chooseSort(page, label) {
+  await (await sortMenu(page)).click();
+  await page.getByRole("radio", { name: label }).click();
+  await page.keyboard.press("Escape");
+}
+
+async function expectSort(page, label) {
+  await expect(await sortMenu(page)).toContainText(label);
+  await page.keyboard.press("Escape");
 }
 
 /** Waits until the server's arrangement passes `check`, before a reload. */
@@ -161,9 +178,8 @@ try {
   await expectOrder(page, ["Bravo", "Charlie", "Alpha", "Delta"]);
   step("four notes, newest edited first by default");
 
-  const sort = page.getByRole("combobox", { name: "Sort notes" });
   await live(page);
-  await sort.selectOption("alpha");
+  await chooseSort(page, "Alphabetical");
   await expectOrder(page, ["Alpha", "Bravo", "Charlie", "Delta"]);
   await saved(page, (a) =>
     a.orders.some((o) => o.list === "all" && o.order === "alpha"),
@@ -172,7 +188,7 @@ try {
   await connected(page);
   await live(page);
   await expectOrder(page, ["Alpha", "Bravo", "Charlie", "Delta"]);
-  await expect(sort).toHaveValue("alpha");
+  await expectSort(page, "Alphabetical");
   step("All Notes sorted alphabetically, kept after a reload");
 
   const row = (name) =>
@@ -226,8 +242,8 @@ try {
     .locator(".navigation")
     .getByRole("button", { name: "Notes", exact: true })
     .click();
-  await expect(sort).toHaveValue("edited");
-  await sort.selectOption("custom");
+  await expectSort(page, "Last modified");
+  await chooseSort(page, /^Custom/);
   await expectOrder(page, ["Charlie", "Bravo", "Alpha", "Delta"]);
   const handle = (name) =>
     page.getByRole("button", { name: `Reorder ${name}` });
@@ -289,7 +305,7 @@ try {
     .locator(".navigation")
     .getByRole("button", { name: "Big", exact: true })
     .click();
-  await sort.selectOption("custom");
+  await chooseSort(page, /^Custom/);
   // Newest first: Item 62, Item 61, …
   await expect
     .poll(async () => (await titles(page)).slice(0, 3), { timeout: 20_000 })

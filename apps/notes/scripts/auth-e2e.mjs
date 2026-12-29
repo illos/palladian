@@ -130,7 +130,7 @@ function cachedCopies(page) {
 
 /** Settings → Account → Sign out, confirmed (a wide window). */
 async function signOut(page) {
-  await page.locator(".connection-status").click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Sign out…" }).click();
   await page.getByRole("button", { name: "Sign out of this device" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible({

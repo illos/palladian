@@ -8,7 +8,7 @@ for (const librarySize of [1, 2000])
   }, testInfo) => {
     await page.goto("/");
     await expect(
-      page.getByRole("heading", { name: "All notes" }),
+      page.getByRole("heading", { name: "All Notes" }),
     ).toBeVisible();
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;

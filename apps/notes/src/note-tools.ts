@@ -66,6 +66,14 @@ export async function deletedByMe(
   return await client.query(api.notebooks.deletedByMe, { notebookIds });
 }
 
+/** A new notebook with only a name; returns its ID. */
+export async function createNotebook(
+  client: ConvexReactClient,
+  name: string,
+): Promise<string> {
+  return await client.mutation(api.notebooks.create, { name, description: "" });
+}
+
 /** Where new notes from All Notes go (owner's notebooks only). */
 export async function setDefaultNotebook(
   client: ConvexReactClient,

@@ -94,6 +94,7 @@ import {
 import { fileNotePlugin } from "./editor-file-notes";
 import type { FileNoteUpload } from "./file-notes";
 import { openPdfDialog } from "./pdf-host";
+import { usePublishedHeight } from "./PhoneBars";
 
 // PDFs open in the reader, full screen, from their chip (B4).
 registerFileOpener("application/pdf", openPdfDialog);
@@ -117,7 +118,9 @@ type ToolGroup = "Style" | "Format" | "Lists";
 // Geometry from the read-only Deltos icon reference; only supported editor tools.
 function EditorGlyph({
   name,
+  size = 20,
 }: {
+  size?: number;
   name:
     | "undo"
     | "redo"
@@ -137,8 +140,8 @@ function EditorGlyph({
   } as const;
   return (
     <svg
-      width={20}
-      height={20}
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -178,11 +181,10 @@ function EditorGlyph({
         <line x1="4" y1="12" x2="20" y2="12" />
       ) : name === "checklist" ? (
         <>
-          <rect x="3" y="4.5" width="5" height="5" rx="1" />
-          <path d="M4.2 7.1l1.2 1.2 2-2.3" />
-          <rect x="3" y="14.5" width="5" height="5" rx="1" />
-          <line x1="11" y1="7" x2="20" y2="7" />
-          <line x1="11" y1="17" x2="20" y2="17" />
+          <path d="M3.5 6.5l1.6 1.6L8 5" />
+          <line x1="11.5" y1="6.5" x2="20" y2="6.5" />
+          <path d="M3.5 15.5l1.6 1.6L8 14" />
+          <line x1="11.5" y1="15.5" x2="20" y2="15.5" />
         </>
       ) : name === "quote" ? (
         <>
@@ -236,11 +238,9 @@ function EditorGlyph({
     </svg>
   );
 }
-const boldGlyph = <strong style={{ fontWeight: 600 }}>B</strong>;
-const strikeGlyph = (
-  <span style={{ textDecoration: "line-through", fontWeight: 500 }}>S</span>
-);
-const italicGlyph = <em style={{ fontFamily: "Georgia, serif" }}>I</em>;
+const boldGlyph = <strong>B</strong>;
+const strikeGlyph = <s>S</s>;
+const italicGlyph = <em>I</em>;
 
 const {
   heading,
@@ -262,7 +262,10 @@ function markActive(state: EditorState, name: string) {
     : state.doc.rangeHasMark(state.selection.from, state.selection.to, mark);
 }
 
-/** Commands shared by the toolbar, the keyboard and the slash palette. */
+/**
+ * Commands shared by the toolbar, the keyboard and the slash palette. The
+ * toolbar has no Body: pressing the active style again gives plain text.
+ */
 const styles = {
   title: toggleBlock(heading!, { level: 1 }),
   heading: toggleBlock(heading!, { level: 2 }),
@@ -300,7 +303,6 @@ const toolGroups: Record<ToolGroup, Tool[]> = {
     styleTool("Title", styles.title, "heading", 1),
     styleTool("Heading", styles.heading, "heading", 2),
     styleTool("Subhead", styles.subhead, "heading", 3),
-    styleTool("Body", styles.body, "paragraph"),
     styleTool("Mono", styles.mono, "code_block"),
   ],
   Format: [
@@ -977,7 +979,7 @@ export function NoteEditor({
         return false;
       if (
         target.closest(
-          "button, a, input, textarea, select, label, form, [role='toolbar'], [role='listbox'], .note-toolbar",
+          "button, a, input, textarea, select, label, form, [role='toolbar'], [role='listbox'], .note-toolbar, .phone-bar",
         )
       )
         return false;
@@ -1017,6 +1019,8 @@ export function NoteEditor({
           "--keyboard-inset",
           `${Math.max(0, Math.round(covered))}px`,
         );
+        // More than browser toolbars take: the keyboard is up.
+        root.toggleAttribute("data-keyboard", covered > 120);
       });
     };
     place();
@@ -1027,8 +1031,11 @@ export function NoteEditor({
       viewport.removeEventListener("resize", place);
       viewport.removeEventListener("scroll", place);
       root.style.removeProperty("--keyboard-inset");
+      root.removeAttribute("data-keyboard");
     };
   }, []);
+  const phoneTools = useRef<HTMLDivElement>(null);
+  usePublishedHeight(phoneTools);
   const runTool = (tool: Tool) => {
     const editor = view.current;
     if (!editable || !editor || !tool.command(editor.state)) return;
@@ -1351,6 +1358,7 @@ export function NoteEditor({
         )}
       </div>
       <div
+        ref={phoneTools}
         className="mobile-editor-tools"
         role="toolbar"
         aria-label="Mobile note formatting"
@@ -1379,11 +1387,11 @@ export function NoteEditor({
               }
             >
               {group === "Style" ? (
-                "Aa"
+                <span className="style-glyph">Aa</span>
               ) : group === "Format" ? (
                 boldGlyph
               ) : (
-                <EditorGlyph name="bullet-list" />
+                <EditorGlyph name="bullet-list" size={22} />
               )}
               <span className="mobile-tool-label">{group}</span>
             </button>
