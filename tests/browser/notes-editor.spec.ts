@@ -157,10 +157,17 @@ test("the link form: Mod-K on a selection, the toolbar button, validation", asyn
   const editor = await newNote(page);
   const mod = await modKey(page);
   await editor.pressSequentially("Read the docs");
-  for (let i = 0; i < 4; i++) await editor.press("Shift+ArrowLeft");
-  await expect
-    .poll(() => page.evaluate(() => String(getSelection())))
-    .toBe("docs");
+  // The editor has all of it. Selecting while it still takes in the last
+  // letters loses part of the selection.
+  await expect(
+    page.locator(".note-row", { hasText: "Read the docs" }),
+  ).toHaveCount(1);
+  for (const selected of ["s", "cs", "ocs", "docs"]) {
+    await editor.press("Shift+ArrowLeft");
+    await expect
+      .poll(() => page.evaluate(() => String(getSelection())))
+      .toBe(selected);
+  }
   await settle(page);
   await editor.press(`${mod}+k`);
   const text = page.getByRole("textbox", { name: "Link text" });
