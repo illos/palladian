@@ -66,9 +66,63 @@ export interface ChannelOptions {
   onStatus: (status: ChannelStatus) => void;
   onCreated?: (noteId: string) => void;
   onAccessLost?: (noteId: string) => void;
+  /** Typing had no place left in the note; a copy with it is on this device. */
+  onSpare?: () => void;
+  /** The journal entry `pending` was read from. */
+  journaled?: Draft;
 }
 
+/** What a channel needs of an editor; a closed note has only this. */
+export type NoteView = Pick<EditorView, "state" | "dispatch">;
+
 const JOURNAL_DELAY_MS = 200;
+/** The server's limit; the rest of a long absence follows in the next push. */
+const MAX_STEPS_PER_PUSH = 500;
+
+/**
+ * The editor takes steps for its own only at the start of a batch. Another tab,
+ * or the sender of closed notes, can have sent them after someone else's.
+ */
+function runsBySender(steps: StepBatch["steps"]) {
+  const runs: StepBatch["steps"][] = [];
+  for (const step of steps) {
+    const run = runs.at(-1);
+    if (run?.[0]!.clientId === step.clientId) run.push(step);
+    else runs.push([step]);
+  }
+  return runs;
+}
+
+function same(a: Step, b: Step | undefined) {
+  return !!b && JSON.stringify(a.toJSON()) === JSON.stringify(b.toJSON());
+}
+
+/** FNV-1a, to tell two texts apart. */
+function shortHash(text: string) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++)
+    hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+  return (hash >>> 0).toString(36);
+}
+
+/** How much of what `steps` put in, up to `doc`, is still there. */
+function typedIn(steps: readonly Step[], doc: ProseMirrorNode): number {
+  let size = 0;
+  steps.forEach((step, index) => {
+    step.getMap().forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+      let from = newStart;
+      let to = newEnd;
+      for (const later of steps.slice(index + 1)) {
+        if (from >= to) return;
+        from = later.getMap().map(from, 1);
+        to = later.getMap().map(to, -1);
+      }
+      if (from < to)
+        size += doc.textBetween(from, to, "", "*").replace(/\s/g, "").length;
+    });
+  });
+  return size;
+}
 
 /**
  * One open collaborative note. Unconfirmed steps are journaled locally until
@@ -82,37 +136,47 @@ export class NoteChannel implements EditorBinding {
   private readonly options: ChannelOptions;
   private noteId: string;
   private created: boolean;
-  private view: EditorView | null = null;
+  private view: NoteView | null = null;
   private transport: NoteTransport | null = null;
   private confirmed: ProseMirrorNode;
   private unsubscribe: (() => void) | null = null;
   private inflight = false;
   private caughtUp = false;
+  /** Caught up at least once, or started here. */
+  private upToDate: boolean;
   private blocked: ChannelStatus | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   /** Whether the latest write of the journal stored it. */
   private lastWrite: Promise<boolean> = Promise.resolve(true);
   private journalTimer: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
-  private journaled: Draft | null = null;
+  private journaled: Draft | null;
+  /** A copy was kept since the last typing, so it has all of it. */
+  private spared = false;
   private closed = false;
 
   constructor(options: ChannelOptions) {
     this.options = options;
     this.noteId = options.noteId;
     this.created = options.created;
+    this.upToDate = !options.created;
     this.version = options.baseRevision;
     this.clientId = options.clientId;
     this.pending = options.pending;
     this.confirmed = parseStoredDoc(options.baseDocument);
+    this.journaled = options.journaled ?? null;
   }
 
   get id() {
     return this.noteId;
   }
-  /** Editing is allowed once the editor has caught up with the server, or for new notes. */
+  /**
+   * A note takes typing once this editor has had all the server's changes, or if
+   * it was started here. It then keeps taking it: a lost connection or the
+   * note's own creation does not stop someone halfway a word.
+   */
   get ready() {
-    return !this.blocked && (!this.created || this.caughtUp);
+    return !this.blocked && this.upToDate;
   }
 
   /** What the editor shows now, including typing not yet saved anywhere. */
@@ -125,7 +189,7 @@ export class NoteChannel implements EditorBinding {
     };
   }
 
-  attach(view: EditorView) {
+  attach(view: NoteView) {
     this.view = view;
     if (this.transport) this.start();
     else this.report();
@@ -144,15 +208,18 @@ export class NoteChannel implements EditorBinding {
     else this.report();
   }
 
-  close() {
+  /** Resolves once the journal is written. */
+  async close() {
     this.closed = true;
     this.flushJournal();
     this.stop();
+    await this.lastWrite;
   }
 
-  changed(view: EditorView, tr: Transaction) {
+  changed(view: NoteView, tr: Transaction) {
     if (!tr.docChanged || tr.getMeta("rebased") !== undefined) return;
     this.view = view;
+    this.spared = false;
     this.scheduleJournal();
     if (!this.created) this.start();
     else this.trySend();
@@ -169,6 +236,7 @@ export class NoteChannel implements EditorBinding {
     }
     this.subscribe();
     this.trySend();
+    this.report();
   }
 
   private stop() {
@@ -233,38 +301,91 @@ export class NoteChannel implements EditorBinding {
     const view = this.view;
     if (!view || this.closed) return;
     if (batch.from !== getVersion(view.state)) return;
-    if (batch.steps.length) {
-      const steps = batch.steps.map((s) =>
-        Step.fromJSON(notesSchema, JSON.parse(s.step)),
-      );
-      for (const step of steps) {
-        const result = step.apply(this.confirmed);
-        if (!result.doc) {
-          this.block(
-            "invalid",
-            "This note could not be synchronized. Reload to continue.",
-          );
-          return;
-        }
-        this.confirmed = result.doc;
-      }
-      view.dispatch(
-        receiveTransaction(
-          view.state,
-          steps,
-          batch.steps.map((s) => s.clientId),
-          { mapSelectionBackward: true },
-        ),
-      );
-    }
+    for (const run of runsBySender(batch.steps))
+      if (!this.merge(run))
+        return this.block(
+          "invalid",
+          "This note could not be synchronized. Reload to continue.",
+        );
     this.failures = 0;
     this.caughtUp = !batch.more;
+    this.upToDate ||= this.caughtUp;
     if (batch.steps.length) {
       this.subscribe();
       this.scheduleJournal();
     }
     this.trySend();
     this.report();
+  }
+
+  /** Take in steps of one sender; false if they do not fit this note. */
+  private merge(run: StepBatch["steps"]): boolean {
+    const view = this.view!;
+    const steps: Step[] = [];
+    let confirmed = this.confirmed;
+    try {
+      for (const { step } of run) {
+        const parsed = Step.fromJSON(notesSchema, JSON.parse(step));
+        const { doc } = parsed.apply(confirmed);
+        if (!doc) return false;
+        confirmed = doc;
+        steps.push(parsed);
+      }
+    } catch {
+      // A block or style this build does not know.
+      return false;
+    }
+    this.confirmed = confirmed;
+    const before = view.state;
+    const version = getVersion(before);
+    const waiting = sendableSteps(before)?.steps ?? [];
+    const mine = run[0]!.clientId === this.clientId;
+    // Its own typing comes back as it was sent. Other steps under its name are
+    // new to it: another tab with the same journal sent them, or this one did
+    // just before the app was closed, too late for the journal. The editor
+    // would skip those as well, and put all that follows in the wrong place.
+    let own = 0;
+    while (mine && own < steps.length && same(steps[own]!, waiting[own])) own++;
+    view.dispatch(
+      receiveTransaction(
+        before,
+        steps,
+        run.map((s, index) => (mine && index >= own ? "missed" : s.clientId)),
+        { mapSelectionBackward: true },
+      ),
+    );
+    if (mine || this.spared) return true;
+    const kept = sendableSteps(view.state)?.steps ?? [];
+    if (
+      kept.length < waiting.length &&
+      typedIn(kept, view.state.doc) < typedIn(waiting, before.doc)
+    )
+      this.keepSpare(before.doc, version);
+    return true;
+  }
+
+  /**
+   * Someone else removed the place some unsent typing was in, so moving it onto
+   * their changes dropped it. The note as it was before goes into a copy, named
+   * by its text: two tabs with the same typing make one, and a tab with less
+   * does not replace the copy of a tab with more.
+   */
+  private keepSpare(doc: ProseMirrorNode, version: number) {
+    this.spared = true;
+    const { store, accountId, notebookId } = this.options;
+    const document = JSON.stringify(doc.toJSON());
+    void store
+      .writeDraft({
+        accountId,
+        id: `local-${this.clientId}-${version}-${shortHash(document)}`,
+        document,
+        text: doc.textBetween(0, doc.content.size, "\n"),
+        updatedAt: Date.now(),
+        ...(notebookId ? { notebookId } : {}),
+        source: this.noteId,
+      })
+      .then(() => this.options.onSpare?.())
+      .catch(() => this.storageFailed());
   }
 
   private trySend() {
@@ -282,7 +403,9 @@ export class NoteChannel implements EditorBinding {
       .push({
         noteId: this.noteId,
         revision: sentVersion,
-        steps: sendable.steps.map((step) => JSON.stringify(step.toJSON())),
+        steps: sendable.steps
+          .slice(0, MAX_STEPS_PER_PUSH)
+          .map((step) => JSON.stringify(step.toJSON())),
         clientId: this.clientId,
       })
       .then((result) => {
@@ -303,14 +426,18 @@ export class NoteChannel implements EditorBinding {
 
   private handleError(error: unknown) {
     const code = error instanceof TransportError ? error.code : "transient";
-    if (code === "not_found" || code === "denied") {
-      this.block(code, "You no longer have edit access to this note.");
+    if (code === "not_found") {
+      this.block(code, "You no longer have access to this note.");
       this.options.onAccessLost?.(this.noteId);
       return;
     }
     // The refused typing is not thrown away: keep it on this device.
-    if (code === "trashed" || code === "invalid" || code === "too_large")
+    if (["denied", "trashed", "invalid", "too_large"].includes(code))
       this.flushJournal();
+    if (code === "denied") {
+      this.block(code, "You can read this note but no longer change it.");
+      return;
+    }
     if (code === "trashed") {
       this.block(code, "This note is in Trash. Restore it to keep editing.");
       return;
@@ -412,8 +539,10 @@ export class NoteChannel implements EditorBinding {
         this.journaled = draft;
         await store.writeDraft(draft);
       } else {
+        // Letters typed while this waits make a newer entry, which stays.
+        const { confirmed, journaled } = this;
+        const revision = getVersion(view.state);
         const fence = await store.captureFence(accountId);
-        const confirmed = this.confirmed;
         await store.settleDraft(
           accountId,
           this.noteId,
@@ -422,24 +551,28 @@ export class NoteChannel implements EditorBinding {
             id: this.noteId,
             document: JSON.stringify(confirmed.toJSON()),
             text: confirmed.textBetween(0, confirmed.content.size, "\n"),
-            revision: getVersion(view.state),
+            revision,
           },
           Date.now(),
-          this.journaled,
+          journaled,
           fence,
         );
-        this.journaled = null;
+        if (this.journaled === journaled) this.journaled = null;
       }
       return true;
     } catch {
-      this.options.onStatus({
-        kind: "blocked",
-        code: "storage",
-        message:
-          "Local storage failed. Your latest typing is visible but may be lost if this window closes.",
-      });
+      this.storageFailed();
       return false;
     }
+  }
+
+  private storageFailed() {
+    this.options.onStatus({
+      kind: "blocked",
+      code: "storage",
+      message:
+        "Local storage failed. Your latest typing is visible but may be lost if this window closes.",
+    });
   }
 
   private report() {

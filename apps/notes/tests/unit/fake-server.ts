@@ -4,6 +4,7 @@ import { getFunctionName } from "convex/server";
 import type { Node as ProseMirrorNode } from "prosemirror-model";
 import { Step, Transform } from "prosemirror-transform";
 import type { NotesStore, Draft } from "../../src/cache";
+import type { NoteTransport } from "../../src/channel";
 import { LiveController } from "../../src/live";
 
 export const text = (value: string) => notesSchema.text(value);
@@ -100,7 +101,11 @@ export function server(note: FakeNote): Record<string, Handler> {
 }
 
 /** A LiveController with a fake Convex client dispatching by function name. */
-export function live(store: NotesStore, handlers: Record<string, Handler>) {
+export function live(
+  store: NotesStore,
+  handlers: Record<string, Handler>,
+  transport?: NoteTransport,
+) {
   const instance = Object.create(LiveController.prototype) as LiveController;
   const call = async (fn: unknown, args: Record<string, unknown>) => {
     const name = getFunctionName(fn as never);
@@ -110,6 +115,7 @@ export function live(store: NotesStore, handlers: Record<string, Handler>) {
   };
   Object.assign(instance, {
     store,
+    transport,
     client: { query: call, mutation: call },
     state: {
       accountId: "account",
@@ -119,6 +125,8 @@ export function live(store: NotesStore, handlers: Record<string, Handler>) {
     },
     openNotes: new Set(),
     syncingDrafts: false,
+    syncAgain: false,
+    sending: new Map(),
     fetchQueue: new Map(),
     fetching: 3,
     listeners: new Set(),

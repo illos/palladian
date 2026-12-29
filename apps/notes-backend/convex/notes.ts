@@ -1,6 +1,7 @@
 import {
   applyEdits,
   deriveSummary,
+  diffSteps,
   docToMarkdown,
   EditError,
   markdownToDoc,
@@ -35,6 +36,7 @@ import {
   createNoteRecord,
   digestOf,
   getContent,
+  MAX_STEPS_PER_PUSH,
   normalizeNewDoc,
   parseSteps,
   receiptFor,
@@ -555,13 +557,19 @@ export const edit = mutation({
           `The note changed (revision ${content.revision}, expected ${args.expectedRevision}). Read it again.`,
         );
     }
+    const before = parseStoredDoc(content.doc);
     let tr;
     try {
-      tr = applyEdits(parseStoredDoc(content.doc), args.edits as NoteEdit[]);
+      tr = applyEdits(before, args.edits as NoteEdit[]);
     } catch (error) {
       editFailure(error);
     }
-    if (!tr.steps.length)
+    // An edit replaces whole blocks, which would drop what someone is typing in
+    // them on a device that has not sent it yet. Only what differs is changed.
+    const small = diffSteps(before, tr.doc);
+    const steps =
+      small && small.length <= MAX_STEPS_PER_PUSH ? small : tr.steps;
+    if (!steps.length)
       return {
         revision: content.revision,
         previousRevision: content.revision,
@@ -572,7 +580,7 @@ export const edit = mutation({
       note,
       content,
       actor,
-      steps: tr.steps,
+      steps,
       clientId: "agent:" + actor._id,
       kind: "edit",
       ...(args.sourceNoteIds

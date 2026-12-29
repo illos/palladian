@@ -13,6 +13,7 @@ import type { SessionController } from "./session";
 import type {
   Arrangement,
   CachedNotebook,
+  Draft,
   NoteBody,
   NoteRole,
   NoteSummary,
@@ -22,7 +23,7 @@ import { emptyDocument, validateCachedDocument } from "./document";
 import { smartDate } from "./dates";
 import { copyInSession, serverAnswered } from "./in-session";
 import { CopyKeys, restoreCopy, type VersionCopies } from "./copy-keys";
-import { EditorSurface } from "./EditorSurface";
+import { EditorSurface, loadEditor } from "./EditorSurface";
 import { Icon } from "./Icons";
 import { ask } from "./ask";
 import { PanelBoundary } from "./PanelBoundary";
@@ -116,6 +117,8 @@ interface OpenNote extends NoteBody {
   role: NoteRole | null;
   trashed: boolean;
   channel: NoteChannel | null;
+  /** Just started here: it shows with the cursor in it. */
+  fresh?: boolean;
 }
 type Section =
   { kind: "all" } | { kind: "notebook"; id: string } | { kind: "trash" };
@@ -318,6 +321,7 @@ export function App({
     new URLSearchParams(location.search).has("full"),
   );
   const noteSurface = useRef<HTMLElement>(null);
+  const keyboardAnchor = useRef<HTMLInputElement>(null);
   /** How far the note was scrolled when a page took its place. */
   const noteScroll = useRef(0);
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -601,6 +605,11 @@ export function App({
     };
   }, [accountId, permitted, store]);
 
+  // The editor is here before the first note opens, connected or not, so a note
+  // shows once instead of as plain text first.
+  useEffect(() => {
+    if (permitted) void loadEditor().catch(() => undefined);
+  }, [permitted]);
   // Warm the editing modules once the server is reachable.
   useEffect(() => {
     if (liveReady) {
@@ -734,6 +743,7 @@ export function App({
       baseRevision: number;
       clientId: string;
       pending: string[];
+      journaled?: Draft | undefined;
       notebookId?: string | undefined;
     },
     key: string,
@@ -748,11 +758,18 @@ export function App({
       baseRevision: note.baseRevision,
       clientId: note.clientId,
       pending: note.pending,
+      ...(note.journaled ? { journaled: note.journaled } : {}),
       ...(note.notebookId ? { notebookId: note.notebookId } : {}),
       onStatus: (status) => {
         if (openKey.current === key) setChannelStatus(status);
       },
       onAccessLost: (noteId) => accessLost(noteId),
+      onSpare: () => {
+        toast(
+          "Someone else removed the part you were typing in. Your version is kept as a second note.",
+        );
+        void liveRef.current?.syncDrafts();
+      },
       onCreated: (noteId) => {
         setOpen((prev) => (prev?.key === key ? { ...prev, id: noteId } : prev));
         if (openKey.current === key) writeNotesPath("/notes/" + noteId);
@@ -843,7 +860,12 @@ export function App({
         return;
       if (!body) {
         if (liveReady) return void openRemote(row.id);
-        setError("This note's text is not cached on this device yet.");
+        if (connecting) {
+          // Opens as soon as the server can be asked for it.
+          pendingRoute.current = row.id;
+          return;
+        }
+        toast("This note is not on this device yet. Connect to open it.");
         return;
       }
       validateCachedDocument(body.document);
@@ -873,6 +895,7 @@ export function App({
             baseRevision,
             clientId: draft?.clientId ?? randomId(),
             pending: draft?.steps ?? [],
+            journaled: draft,
             notebookId: draft?.notebookId ?? row.notebookId,
           },
           row.id,
@@ -895,8 +918,17 @@ export function App({
     }
   }
 
+  /**
+   * In the tap itself: an iPhone raises its keyboard for nothing later. The
+   * hidden field holds it until the note's editor is there to take over.
+   */
+  function raiseKeyboard() {
+    keyboardAnchor.current?.focus({ preventScroll: true });
+  }
+
   async function createNote() {
     if (!accountId || !permitted) return;
+    raiseKeyboard();
     openRequest.current++;
     setView("notes");
     leavePage();
@@ -939,6 +971,7 @@ export function App({
         role: "owner",
         trashed: false,
         channel,
+        fresh: true,
       });
       return;
     }
@@ -953,6 +986,7 @@ export function App({
       role: null,
       trashed: false,
       channel: null,
+      fresh: true,
     };
     draft.key = draft.id;
     draftTargets.current.set(
@@ -1593,6 +1627,11 @@ export function App({
     setError(draftLostMessage);
   }, [openDraftLost]);
 
+  /** The app is still reaching the server after a launch. The dot says so. */
+  const connecting =
+    permitted &&
+    !liveReady &&
+    (snapshot.status === "connecting" || snapshot.status === "ready");
   const editable =
     !!currentOpen &&
     !openDraftLost &&
@@ -1613,15 +1652,18 @@ export function App({
             : "Cached copy — read only"
           : currentOpen.trashed
             ? "In Trash — restore to edit"
-            : channelLabel(channelStatus, !!currentOpen.channel?.ready);
+            : connecting && channelStatus?.kind !== "blocked"
+              ? "Connecting…"
+              : channelLabel(channelStatus, !!currentOpen.channel?.ready);
   /** Said by the dot alone; anything else is also shown in words. */
   const quietStatus =
     statusText === "" ||
     (currentOpen?.kind === "live" &&
       !currentOpen.trashed &&
       channelStatus?.kind !== "blocked" &&
-      !(channelStatus?.kind === "offline" && channelStatus.pending) &&
-      !!currentOpen.channel?.ready);
+      (connecting ||
+        channelStatus?.kind !== "offline" ||
+        (!channelStatus.pending && !!currentOpen.channel?.ready)));
   const sessionStatus =
     statusLabels[snapshot.status] +
     (snapshot.status === "ready" && live && !liveState.connected
@@ -1890,6 +1932,7 @@ export function App({
     try {
       switch (action) {
         case "new":
+          raiseKeyboard();
           choose({ kind: "notebook", id });
           return setNewNoteIn(id);
         case "rename":
@@ -2150,6 +2193,16 @@ export function App({
       (note?.kind === "offline" && note.pending)
     )
       return { state: "offline", title: "This note is only on this device" };
+    if (
+      rows.some(
+        (row) =>
+          row.kind === "draft" &&
+          row.role !== "read" &&
+          row.id !== currentOpen?.id &&
+          !draftLost(row),
+      )
+    )
+      return { state: "syncing", title: "Sending changes from this device" };
     return { state: "synced", title: "All changes synced" };
   }
   /** Signing in is all that helps when the session has ended. */
@@ -2329,11 +2382,13 @@ export function App({
   function rowFlag(row: NoteSummary) {
     if (draftLost(row))
       return <small className="row-unavailable">Not available</small>;
+    // Typing in the open note is on its way already.
+    const unsent =
+      row.kind === "draft" && !(liveConnected && currentOpen?.id === row.id);
     const flag =
       row.kind === "draft" && !row.role
         ? "Local draft"
-        : // Typing in the open note is on its way already.
-          row.kind === "draft" && !(liveConnected && currentOpen?.id === row.id)
+        : unsent
           ? "Unsaved changes"
           : row.trashed && section.kind !== "trash"
             ? "In Trash"
@@ -2343,7 +2398,11 @@ export function App({
                 !isLocalNoteId(row.id)
               ? "Shared with you"
               : null;
-    return flag && <small>{flag}</small>;
+    return (
+      flag && (
+        <small className={unsent ? "row-unsent" : undefined}>{flag}</small>
+      )
+    );
   }
 
   const noteStatus = (
@@ -3134,6 +3193,7 @@ export function App({
                   text={currentOpen.text}
                   editable={editable}
                   binding={currentOpen.channel ?? undefined}
+                  autoFocus={!!currentOpen.fresh}
                   upload={fileNotes.uploadFor(
                     currentOpen.accountId,
                     snapshot.generation,
@@ -3215,6 +3275,7 @@ export function App({
                   sheet={navSheet}
                   canCreate={permitted && section.kind !== "trash"}
                   onNew={() => {
+                    flushSync(() => setViewState("notes"));
                     leaveSettings();
                     void createNote();
                   }}
@@ -3277,6 +3338,12 @@ export function App({
       )}
       {phone && (
         <>
+          <input
+            ref={keyboardAnchor}
+            className="keyboard-anchor"
+            tabIndex={-1}
+            aria-hidden="true"
+          />
           <NavHandle sheet={navSheet} />
           <NavSheet sheet={navSheet} covered={menuInSheet}>
             {navigation}

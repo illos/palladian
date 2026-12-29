@@ -189,6 +189,7 @@ describe("session-bound backend tokens", () => {
       stops: [],
       feeds: new Map(),
       fetchQueue: new Map(),
+      sending: new Map(),
       visibleNotebooks: null,
       tokenRequest: 0,
       client: {

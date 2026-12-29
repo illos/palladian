@@ -1568,6 +1568,20 @@ export class NotesStore {
         !isRevoked(revoked, draft),
     );
   }
+  /** Notes with typing the server has not confirmed, as their editors left it. */
+  async journaledNotes(accountId: string): Promise<string[]> {
+    if (this.blocked.has(accountId)) return [];
+    // A note that has just closed is still writing its last typing.
+    await Promise.allSettled([...this.draftQueues.values()]);
+    const { value: rows, revoked } = await this.fenced(
+      accountId,
+      [this.db.drafts],
+      () => this.db.drafts.where("accountId").equals(accountId).toArray(),
+    );
+    return rows
+      .filter((draft) => draft.steps?.length && !isRevoked(revoked, draft))
+      .map((draft) => draft.id);
+  }
   /** Drafts created on the server whose content has not been reconciled yet. */
   async adoptedDrafts(accountId: string): Promise<Draft[]> {
     if (this.blocked.has(accountId)) return [];
@@ -1586,7 +1600,8 @@ export class NotesStore {
   }
   /**
    * Retire a journal entry once the server accepted everything in it, keeping
-   * the accepted document as the cached body. A newer entry is left alone.
+   * the accepted document as the cached body. A newer entry is left alone, and
+   * so is any entry when none is `expected`: another window typed it.
    */
   async settleDraft(
     accountId: string,
@@ -1614,7 +1629,7 @@ export class NotesStore {
         this.assertWritable(accountId, epoch);
         await this.assertNotRevoked(accountId, id);
         const current = await this.db.drafts.get([accountId, id]);
-        if (expected && current && !sameSnapshot(current, expected)) return;
+        if (current && !(expected && sameSnapshot(current, expected))) return;
         await this.db.drafts.delete([accountId, id]);
         await this.db.bodies.put({ ...accepted, accountId, id });
         const previous = await this.db.summaries.get([accountId, id]);
@@ -1626,7 +1641,7 @@ export class NotesStore {
       },
     );
     const memory = this.recoveryDrafts.get(key);
-    if (memory && (!expected || sameSnapshot(memory, expected))) {
+    if (memory && expected && sameSnapshot(memory, expected)) {
       this.recoveryDrafts.delete(key);
       this.recoveryFences.delete(key);
     }

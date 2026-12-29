@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { markdownToDoc, notesSchema } from "@palladian/notes-core";
 import { convexTest } from "convex-test";
-import { Transform } from "prosemirror-transform";
+import { Step, Transform } from "prosemirror-transform";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, components, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
@@ -418,6 +418,39 @@ describe("agents", () => {
       format: "markdown",
     });
     expect(read.markdown).toBe("# Meeting\n\nNotes from Tuesday.");
+  });
+
+  test("an agent's edit leaves unsent typing in the same paragraph alone", async () => {
+    const t = setup();
+    const owner = await human(t, "Ada");
+    const { noteId } = await owner.as.mutation(api.notes.create, {
+      clientKey: "draft-1",
+      doc: docJson("Shopping\n\nBuy milk and bread"),
+    });
+    const before = (await owner.as.query(api.notes.content, { noteId }))!;
+    const typing = new Transform(
+      notesSchema.nodeFromJSON(JSON.parse(before.doc)),
+    );
+    typing.insert(
+      typing.doc.content.size - 1,
+      notesSchema.text(" for the weekend"),
+    );
+    await owner.as.mutation(api.notes.edit, {
+      noteId,
+      edits: [{ type: "replace_text", old_text: "milk", new_text: "oat milk" }],
+    });
+    // The device that was typing moves its step onto the agent's.
+    const { steps } = await owner.as.query(api.notes.steps, {
+      noteId,
+      after: 0,
+    });
+    const merged = new Transform(typing.docs[0]!);
+    for (const { step } of steps)
+      merged.step(Step.fromJSON(notesSchema, JSON.parse(step)));
+    merged.step(typing.steps[0]!.map(merged.mapping)!);
+    expect(merged.doc.lastChild!.textContent).toBe(
+      "Buy oat milk and bread for the weekend",
+    );
   });
 
   test("revoking a connection takes effect immediately", async () => {

@@ -12,6 +12,7 @@ import type { FunctionReference, FunctionReturnType } from "convex/server";
 import type { Id } from "@palladian/notes-backend/dataModel";
 import type { CacheFence, Draft, RemoteSummary, NotesStore } from "./cache";
 import { TransportError, type NoteTransport, type StepBatch } from "./channel";
+import { isJournal, sendClosed } from "./closed-note";
 import type { SessionController } from "./session";
 import type { createAuthService } from "./auth-service";
 
@@ -120,6 +121,10 @@ export class LiveController {
   private fetching = 0;
   private openNotes = new Set<string>();
   private syncingDrafts = false;
+  /** Asked for while it was running: a note closed meanwhile. */
+  private syncAgain = false;
+  /** Closed notes whose typing is being sent now, and how to stop. */
+  private sending = new Map<string, () => void>();
   private tokenRequest = 0;
   private token: {
     accountId: string;
@@ -303,6 +308,7 @@ export class LiveController {
     this.feeds.clear();
     this.fetchQueue.clear();
     this.visibleNotebooks = null;
+    for (const stop of this.sending.values()) stop();
   }
 
   private async applyAccess(
@@ -494,11 +500,19 @@ export class LiveController {
     }
   }
 
-  /** Create local notes written before the server was reachable. */
+  /**
+   * Send what notes that are not open still have on this device: notes written
+   * before the server was reachable, and typing left when a note was closed.
+   */
   async syncDrafts() {
     const accountId = this.state.accountId;
-    if (!accountId || !this.state.ready || this.syncingDrafts) return;
+    if (!accountId || !this.state.ready) return;
+    if (this.syncingDrafts) {
+      this.syncAgain = true;
+      return;
+    }
     this.syncingDrafts = true;
+    this.syncAgain = false;
     try {
       await this.createLocalDrafts(accountId);
       for (const draft of await this.store.adoptedDrafts(accountId)) {
@@ -511,13 +525,41 @@ export class LiveController {
           /* this draft waits for the next sync; others continue */
         }
       }
-      // Reconciliation may have kept a conflicting version as a new draft.
+      for (const noteId of await this.store.journaledNotes(accountId))
+        await this.sendJournal(accountId, noteId).catch(() => undefined);
+      // Either may have kept a conflicting version as a new draft.
       await this.createLocalDrafts(accountId);
     } catch {
       /* retried on the next connection or close of the open draft */
     } finally {
       this.syncingDrafts = false;
     }
+    if (this.syncAgain) await this.syncDrafts();
+  }
+
+  private sendJournal(accountId: string, noteId: string) {
+    return this.store.withRecoveryLock(accountId, noteId, async () => {
+      const journal = await this.store.readDraft(accountId, noteId);
+      if (
+        !isJournal(journal) ||
+        this.openNotes.has(noteId) ||
+        this.state.accountId !== accountId ||
+        !this.state.ready
+      )
+        return;
+      const ids = [noteId];
+      const { stop, done } = sendClosed(journal, {
+        store: this.store,
+        transport: this.transport,
+        onCreated: (id) => {
+          ids.push(id);
+          this.sending.set(id, stop);
+        },
+      });
+      this.sending.set(noteId, stop);
+      await done;
+      for (const id of ids) this.sending.delete(id);
+    });
   }
 
   private async createLocalDrafts(accountId: string) {
@@ -544,13 +586,19 @@ export class LiveController {
       if (!verdict.summary)
         return this.store.revokeNotes(accountId, [draft.source]);
     }
+    // A copy of a note shared on its own cannot go in that note's notebook. The
+    // server picks this person's default one.
+    const books = draft.source ? await this.store.notebooks(accountId) : [];
+    const notebookId =
+      !books.length ||
+      books.some((book) => book.id === draft.notebookId && book.role !== "read")
+        ? draft.notebookId
+        : undefined;
     // The local ID is the creation key: retries return the same note.
     const created = await this.client.mutation(api.notes.create, {
       clientKey: draft.id.slice(0, 64),
       doc: draft.document,
-      ...(draft.notebookId
-        ? { notebookId: draft.notebookId as Id<"notebooks"> }
-        : {}),
+      ...(notebookId ? { notebookId: notebookId as Id<"notebooks"> } : {}),
       ...(draft.source ? { sourceNoteId: draft.source as Id<"notes"> } : {}),
       deviceTime: draft.updatedAt,
     });
@@ -704,8 +752,11 @@ export class LiveController {
   }
 
   setOpen(noteId: string, open: boolean) {
-    if (open) this.openNotes.add(noteId);
-    else {
+    if (open) {
+      this.openNotes.add(noteId);
+      // Its editor sends from here on.
+      this.sending.get(noteId)?.();
+    } else {
       this.openNotes.delete(noteId);
       void this.syncDrafts();
     }

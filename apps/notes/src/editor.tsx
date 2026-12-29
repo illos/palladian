@@ -728,6 +728,7 @@ export function NoteEditor({
   binding,
   attachments,
   upload,
+  autoFocus = false,
 }: {
   document: string;
   editedLabel?: string | undefined;
@@ -738,6 +739,8 @@ export function NoteEditor({
   attachments?: AttachmentContext | undefined;
   /** A new file note's file, to upload after its title (B4). */
   upload?: FileNoteUpload | undefined;
+  /** Put the cursor in the note as it shows. */
+  autoFocus?: boolean;
 }) {
   const [toolbarState, setToolbarState] = useState<EditorState | null>(null);
   const [mobileGroup, setMobileGroup] = useState<ToolGroup | null>(null);
@@ -920,6 +923,7 @@ export function NoteEditor({
       detach = binding.attach(editor);
     }
     setToolbarState(editor.state);
+    if (autoFocus) editor.focus();
     // Paste and copy use the Markdown code once it has loaded.
     void loadMarkdown().catch(() => undefined);
     return () => {

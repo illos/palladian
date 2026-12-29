@@ -61,10 +61,13 @@ export function Sheet({
     document.addEventListener("keydown", key);
     return () => {
       document.removeEventListener("keydown", key);
-      // Back to what had focus. After picking an action, not to a text field:
-      // that would raise the phone's keyboard over what the action opens.
+      // Back to what had focus, unless the action has put it somewhere. After
+      // picking an action, not to a text field: that would raise the phone's
+      // keyboard over what the action opens.
       if (
         before instanceof HTMLElement &&
+        (document.activeElement === document.body ||
+          panel.current?.contains(document.activeElement)) &&
         (dismissed.current ||
           !before.matches("input, textarea, [contenteditable='true']"))
       )

@@ -168,9 +168,24 @@ type DiffOp =
 class DiffBudgetExceeded extends Error {}
 
 const MAX_EDITS = 2_000;
+/**
+ * The same, over the whole document: one paragraph with nothing in common, 0.1
+ * seconds of work. The server has one second for an edit (Convex's limit).
+ */
+const MAX_WORK = 2_500_000;
+
+/** A diff in progress: what it found, and what it has cost. */
+class Diff {
+  readonly ops: DiffOp[] = [];
+  private work = 0;
+  spend(work: number) {
+    this.work += work;
+    if (this.work > MAX_WORK) throw new DiffBudgetExceeded();
+  }
+}
 
 /** Index pairs both sequences keep, from a shortest edit script. */
-function commonPairs(a: string[], b: string[]): [number, number][] {
+function commonPairs(a: string[], b: string[], diff: Diff): [number, number][] {
   let head = 0;
   while (head < a.length && head < b.length && a[head] === b[head]) head++;
   let tail = 0;
@@ -185,6 +200,7 @@ function commonPairs(a: string[], b: string[]): [number, number][] {
   for (const [i, j] of editScript(
     a.slice(head, a.length - tail),
     b.slice(head, b.length - tail),
+    diff,
   ))
     pairs.push([head + i, head + j]);
   for (let k = tail; k > 0; k--) pairs.push([a.length - k, b.length - k]);
@@ -196,7 +212,7 @@ function commonPairs(a: string[], b: string[]): [number, number][] {
  * length, so a long paragraph with a few edits stays cheap. `trace[d]` holds
  * the furthest x reached on each diagonal k (index k + d) after d edits.
  */
-function editScript(a: string[], b: string[]): [number, number][] {
+function editScript(a: string[], b: string[], diff: Diff): [number, number][] {
   const n = a.length;
   const m = b.length;
   if (!n || !m) return [];
@@ -217,6 +233,7 @@ function editScript(a: string[], b: string[]): [number, number][] {
   const trace: Int32Array[] = [];
   for (let d = 0; ; d++) {
     if (d > MAX_EDITS) throw new DiffBudgetExceeded();
+    diff.spend(d + 1);
     const current = new Int32Array(2 * d + 1).fill(-1);
     for (let k = -d; k <= d; k += 2) {
       let x: number;
@@ -310,14 +327,14 @@ function replaceGaps(
   offsetsA: number[],
   offsetsB: number[],
   target: ProseMirrorNode,
-  ops: DiffOp[],
+  diff: Diff,
   onGap?: (i: number, pi: number, j: number, pj: number) => boolean,
 ) {
   let i = 0;
   let j = 0;
   for (const [pi, pj] of [...pairs, [lengthA, lengthB] as [number, number]]) {
     if ((pi > i || pj > j) && !onGap?.(i, pi, j, pj))
-      ops.push({
+      diff.ops.push({
         kind: "replace",
         from: offsetsA[i]!,
         to: offsetsA[pi]!,
@@ -334,18 +351,18 @@ function diffInline(
   startA: number,
   startB: number,
   target: ProseMirrorNode,
-  ops: DiffOp[],
+  diff: Diff,
 ) {
   const unitsA = inlineUnits(a);
   const unitsB = inlineUnits(b);
   replaceGaps(
-    commonPairs(unitsA.keys, unitsB.keys),
+    commonPairs(unitsA.keys, unitsB.keys, diff),
     unitsA.keys.length,
     unitsB.keys.length,
     unitsA.offsets.map((offset) => startA + offset),
     unitsB.offsets.map((offset) => startB + offset),
     target,
-    ops,
+    diff,
   );
 }
 
@@ -373,7 +390,7 @@ function diffChildren(
   startA: number,
   startB: number,
   target: ProseMirrorNode,
-  ops: DiffOp[],
+  diff: Diff,
 ) {
   const childrenA: ProseMirrorNode[] = [];
   const childrenB: ProseMirrorNode[] = [];
@@ -384,17 +401,17 @@ function diffChildren(
   // Identical blocks first; then, among the changed ones, blocks of the same
   // kind are paired and diffed inside, so unchanged text in them survives.
   replaceGaps(
-    commonPairs(childrenA.map(contentKey), childrenB.map(contentKey)),
+    commonPairs(childrenA.map(contentKey), childrenB.map(contentKey), diff),
     childrenA.length,
     childrenB.length,
     offsetsA,
     offsetsB,
     target,
-    ops,
+    diff,
     (i, pi, j, pj) => {
       const runA = childrenA.slice(i, pi);
       const runB = childrenB.slice(j, pj);
-      const kinds = commonPairs(runA.map(blockKind), runB.map(blockKind));
+      const kinds = commonPairs(runA.map(blockKind), runB.map(blockKind), diff);
       for (const [x, y] of kinds)
         diffNode(
           runA[x]!,
@@ -402,7 +419,7 @@ function diffChildren(
           offsetsA[i + x]!,
           offsetsB[j + y]!,
           target,
-          ops,
+          diff,
         );
       replaceGaps(
         kinds,
@@ -411,7 +428,7 @@ function diffChildren(
         offsetsA.slice(i, pi + 1),
         offsetsB.slice(j, pj + 1),
         target,
-        ops,
+        diff,
       );
       return true;
     },
@@ -424,22 +441,22 @@ function diffNode(
   posA: number,
   posB: number,
   target: ProseMirrorNode,
-  ops: DiffOp[],
+  diff: Diff,
 ) {
   if (a.type !== b.type) {
     const attrs: Attrs =
       "id" in b.attrs && a.attrs.id !== undefined
         ? { ...b.attrs, id: a.attrs.id }
         : b.attrs;
-    ops.push({ kind: "markup", pos: posA, type: b.type, attrs });
+    diff.ops.push({ kind: "markup", pos: posA, type: b.type, attrs });
   } else if (!sameAttrs(a, b)) {
     const { id: _id, ...attrs } = b.attrs;
-    ops.push({ kind: "attrs", pos: posA, attrs });
+    diff.ops.push({ kind: "attrs", pos: posA, attrs });
   }
   if (a.isTextblock && b.isTextblock)
-    diffInline(a, b, posA + 1, posB + 1, target, ops);
+    diffInline(a, b, posA + 1, posB + 1, target, diff);
   else if (!a.isLeaf && !b.isLeaf)
-    diffChildren(a, b, posA + 1, posB + 1, target, ops);
+    diffChildren(a, b, posA + 1, posB + 1, target, diff);
 }
 
 /**
@@ -454,9 +471,9 @@ export function diffSteps(
   to: ProseMirrorNode,
 ): Step[] | null {
   if (contentKey(from) === contentKey(to)) return [];
-  const ops: DiffOp[] = [];
+  const diff = new Diff();
   try {
-    diffChildren(from, to, 0, 0, to, ops);
+    diffChildren(from, to, 0, 0, to, diff);
   } catch (error) {
     if (error instanceof DiffBudgetExceeded) return null;
     throw error;
@@ -464,14 +481,14 @@ export function diffSteps(
   // End to start, so earlier positions stay valid. At one position, change
   // the node there before inserting in front of it.
   const position = (op: DiffOp) => (op.kind === "replace" ? op.from : op.pos);
-  ops.sort(
+  diff.ops.sort(
     (x, y) =>
       position(y) - position(x) ||
       (x.kind === "replace" ? 1 : 0) - (y.kind === "replace" ? 1 : 0),
   );
   const tr = new Transform(from);
   try {
-    for (const op of ops) {
+    for (const op of diff.ops) {
       if (op.kind === "replace") tr.replace(op.from, op.to, op.slice);
       else if (op.kind === "markup")
         tr.setNodeMarkup(op.pos, op.type, op.attrs);

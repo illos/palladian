@@ -329,6 +329,8 @@ Object.assign(live, {
   fetchQueue: new Map(),
   fetching: 0,
   syncingDrafts: false,
+  syncAgain: false,
+  sending: new Map(),
   getState: () => state,
   subscribe: (listener: () => void) => {
     listeners.add(listener);

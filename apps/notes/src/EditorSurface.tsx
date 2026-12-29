@@ -6,7 +6,31 @@ import type { EditorBinding } from "./binding";
 import type { AttachmentContext } from "./attachments";
 import type { FileNoteUpload } from "./file-notes";
 
-let editorModule: Promise<typeof import("./editor")> | undefined;
+type EditorModule = typeof import("./editor");
+let editorModule: Promise<EditorModule> | undefined;
+let loadedModule: EditorModule | null = null;
+/** Fetch the editor before the first note opens, so notes open in it. */
+export function loadEditor() {
+  editorModule ??= import("./editor").then(
+    (module) => (loadedModule = module),
+    (failure: unknown) => {
+      // The next note tries again.
+      editorModule = undefined;
+      throw failure;
+    },
+  );
+  return editorModule;
+}
+/** The editor, if it is here already and can show this document. */
+function editorFor(document: string) {
+  try {
+    loadedModule?.validateDocument(document);
+    return loadedModule?.NoteEditor ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function EditorSurface({
   document,
   editedLabel,
@@ -16,6 +40,7 @@ export function EditorSurface({
   binding,
   attachments,
   upload,
+  autoFocus = false,
 }: {
   document: string;
   editedLabel?: string;
@@ -26,8 +51,12 @@ export function EditorSurface({
   attachments?: AttachmentContext | undefined;
   /** A new file note's file, for the editor to upload (B4). */
   upload?: FileNoteUpload | undefined;
+  /** A note just started: the cursor is in it when it shows. */
+  autoFocus?: boolean;
 }) {
-  const [Editor, setEditor] = useState<typeof NoteEditor | null>(null);
+  const [Editor, setEditor] = useState<typeof NoteEditor | null>(() =>
+    editorFor(document),
+  );
   const [plainText, setPlainText] = useState(text);
   // Collaborative notes need the rich editor; plain fallback typing is for local drafts.
   const plainEditable = editable && !binding && isPlainDocument(document);
@@ -38,8 +67,9 @@ export function EditorSurface({
   const host = useRef<HTMLDivElement>(null);
   const scrollBeforeUpgrade = useRef<number | null>(null);
   useEffect(() => {
+    if (Editor) return;
     let alive = true;
-    let loaded: typeof import("./editor") | null = null;
+    let loaded: EditorModule | null = null;
     // A tap on the plain box reaches it before focus does. Swapping in between
     // would drop the caret, and everything typed after the tap.
     let tapping = false;
@@ -53,9 +83,12 @@ export function EditorSurface({
         !selection.isCollapsed &&
         selection.anchorNode &&
         host.current.contains(selection.anchorNode);
+      // The cursor a new note starts with is no typing yet; the editor takes it.
+      const untouched = autoFocus && latestDocument.current === document;
       const typing =
         editable &&
         !binding &&
+        !untouched &&
         host.current.contains(window.document.activeElement);
       if (selecting || typing) return;
       try {
@@ -84,8 +117,7 @@ export function EditorSurface({
         upgrade();
       }, 400);
     };
-    editorModule ??= import("./editor");
-    void editorModule
+    void loadEditor()
       .then((module) => {
         loaded = module;
         upgrade();
@@ -107,7 +139,7 @@ export function EditorSurface({
       window.document.removeEventListener("pointerup", lift, true);
       window.document.removeEventListener("pointercancel", lift, true);
     };
-  }, [editable, binding]);
+  }, [editable, binding, !!Editor]);
   useLayoutEffect(() => {
     if (Editor && host.current && scrollBeforeUpgrade.current !== null) {
       const surface = host.current.closest(".note-surface");
@@ -135,6 +167,7 @@ export function EditorSurface({
           binding={binding}
           attachments={attachments}
           upload={upload}
+          autoFocus={autoFocus}
         />
       ) : plainEditable ? (
         <div className="editor-host">
@@ -143,6 +176,7 @@ export function EditorSurface({
             className="draft-fallback"
             aria-label="Note content"
             placeholder="Title"
+            autoFocus={autoFocus}
             value={plainText}
             onChange={(event) => {
               const next = event.target.value;

@@ -34,8 +34,9 @@ test("new draft accepts typing while connecting and survives reload as local wor
     .first()
     .click();
   const editor = page.getByRole("textbox", { name: "Note content" });
-  await expect(editor).toHaveAttribute("contenteditable", "true");
-  await editor.fill("A durable draft\nStill connecting");
+  // The cursor is in the new note: no second tap before typing.
+  await expect(editor).toBeFocused();
+  await page.keyboard.type("A durable draft\nStill connecting");
   await expect(
     page.getByText("Draft saved on this device — not saved to server"),
   ).toBeVisible();

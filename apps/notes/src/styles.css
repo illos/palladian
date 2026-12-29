@@ -863,6 +863,21 @@ textarea:focus-visible {
   font-size: 10px;
 }
 
+/* Holds the keyboard up while a new note opens. In view, or iOS scrolls to it;
+   16px, or it zooms. */
+.keyboard-anchor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px;
+  pointer-events: none;
+}
+
 /* The bar floating over the bottom bar; the box around it is what a thumb
    finds. Sizes are Deltos's, tuned by hand. */
 .nav-handle {
@@ -2355,6 +2370,15 @@ button.settings-row:active {
 .row-more:hover {
   color: var(--ink);
   background: var(--sel);
+}
+/* A note just closed is sent within a moment: say so only if it is not. */
+.row-unsent {
+  animation: row-unsent 0.2s 2s backwards;
+}
+@keyframes row-unsent {
+  from {
+    opacity: 0;
+  }
 }
 .trash-policy {
   margin: 4px 0 0;
