@@ -717,7 +717,7 @@ try {
   );
 
   begin("another device reads");
-  await phone.getByRole("button", { name: "All notes" }).click();
+  await phone.getByRole("button", { name: /^Back to/ }).click();
   await phone.getByRole("button", { name: /^report\.pdf/ }).click();
   await drawn(phone);
   const read = phoneReads.find((entry) =>

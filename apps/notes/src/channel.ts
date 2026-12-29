@@ -346,6 +346,19 @@ export class NoteChannel implements EditorBinding {
     }, JOURNAL_DELAY_MS);
   }
 
+  /**
+   * Store typing not yet on this device. False if some of it is only on the
+   * screen: storage failed, or the note was blocked before it was stored.
+   */
+  async flush(): Promise<boolean> {
+    if (!this.view) return true;
+    const waiting = this.journalTimer !== null;
+    if (this.journalTimer) clearTimeout(this.journalTimer);
+    this.journalTimer = null;
+    if (this.blocked) return !waiting;
+    return await this.writeJournal();
+  }
+
   private flushJournal() {
     if (!this.journalTimer) return;
     clearTimeout(this.journalTimer);
@@ -354,15 +367,15 @@ export class NoteChannel implements EditorBinding {
   }
 
   /** Persist unconfirmed work, or retire the journal once everything is accepted. */
-  private async writeJournal() {
+  private async writeJournal(): Promise<boolean> {
     const view = this.view;
-    if (!view || this.blocked?.kind === "blocked") return;
+    if (!view || this.blocked?.kind === "blocked") return false;
     const { store, accountId } = this.options;
     const sendable = sendableSteps(view.state);
     const doc = view.state.doc;
     const text = doc.textBetween(0, doc.content.size, "\n");
     try {
-      if (!sendable && !this.created) return;
+      if (!sendable && !this.created) return true;
       if (sendable) {
         const draft: Draft = {
           accountId,
@@ -402,6 +415,7 @@ export class NoteChannel implements EditorBinding {
         );
         this.journaled = null;
       }
+      return true;
     } catch {
       this.options.onStatus({
         kind: "blocked",
@@ -409,6 +423,7 @@ export class NoteChannel implements EditorBinding {
         message:
           "Local storage failed. Your latest typing is visible but may be lost if this window closes.",
       });
+      return false;
     }
   }
 

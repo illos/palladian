@@ -14,18 +14,17 @@ const paths: Record<string, ReactNode> = {
   ),
   notes: (
     <>
-      <path d="M9 6h11M9 12h11M9 18h11" />
-      <circle cx="4" cy="6" r=".6" />
-      <circle cx="4" cy="12" r=".6" />
-      <circle cx="4" cy="18" r=".6" />
+      <path d="M9 6.5h11M9 12h11M9 17.5h11" />
+      <circle cx="4.5" cy="6.5" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="4.5" cy="12" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="4.5" cy="17.5" r="1.4" fill="currentColor" stroke="none" />
     </>
   ),
   settings: (
     <>
-      <path d="M3 6h18M3 12h18M3 18h18" />
-      <circle cx="8" cy="6" r="2" />
-      <circle cx="16" cy="12" r="2" />
-      <circle cx="9" cy="18" r="2" />
+      <path d="M4 8h16M4 16h16" />
+      <circle cx="15" cy="8" r="2.4" />
+      <circle cx="9" cy="16" r="2.4" />
     </>
   ),
   sun: (
@@ -37,15 +36,12 @@ const paths: Record<string, ReactNode> = {
   back: <path d="m14 5-7 7 7 7" />,
   notebook: (
     <>
-      <path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
-      <path d="M8 3v18" />
+      <rect x="5" y="3.5" width="14" height="17" rx="2" />
+      <path d="M9 3.5v17" />
     </>
   ),
   trash: (
-    <>
-      <path d="M4 7h16M10 11v6M14 11v6" />
-      <path d="M6 7l1 13h10l1-13M9 7V4h6v3" />
-    </>
+    <path d="M5 7h14M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M7 7l1 13h8l1-13" />
   ),
   share: (
     <>
@@ -54,6 +50,15 @@ const paths: Record<string, ReactNode> = {
       <path d="M16 8h5M18.5 5.5v5" />
     </>
   ),
+  /** A chain link: sharing a note. */
+  link: (
+    <>
+      <path d="M10 13a4 4 0 0 0 5.66 0l2.5-2.5a4 4 0 0 0-5.66-5.66l-1.2 1.2" />
+      <path d="M14 11a4 4 0 0 0-5.66 0l-2.5 2.5a4 4 0 0 0 5.66 5.66l1.2-1.2" />
+    </>
+  ),
+  sort: <path d="M7 5v14m-3-3 3 3 3-3M13 6h7M13 11h5M13 16h3" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
   agent: (
     <>
       <rect x="5" y="8" width="14" height="11" rx="3" />
@@ -69,8 +74,8 @@ const paths: Record<string, ReactNode> = {
   plus: <path d="M12 5v14M5 12h14" />,
   history: (
     <>
-      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-      <path d="M3 3v5h5M12 7v5l3 2" />
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5M12 7v5l4 2" />
     </>
   ),
   restore: (
@@ -79,7 +84,6 @@ const paths: Record<string, ReactNode> = {
       <path d="M8 6l-4 4 4 4" />
     </>
   ),
-  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   lock: (
     <>
       <rect x="5" y="11" width="14" height="9" rx="2" />
@@ -89,15 +93,16 @@ const paths: Record<string, ReactNode> = {
   info: (
     <>
       <circle cx="12" cy="12" r="9" />
-      <path d="M12 11v5M12 8h.01" />
+      <path d="M12 11v5" />
+      <circle cx="12" cy="7.75" r=".9" fill="currentColor" stroke="none" />
     </>
   ),
   chevron: <path d="m10 6 6 6-6 6" />,
   more: (
     <>
-      <circle cx="6" cy="12" r="1.2" />
-      <circle cx="12" cy="12" r="1.2" />
-      <circle cx="18" cy="12" r="1.2" />
+      <circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
+      <circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none" />
     </>
   ),
   copy: (
@@ -109,8 +114,8 @@ const paths: Record<string, ReactNode> = {
   download: <path d="M12 4v11m-5-5 5 5 5-5M5 20h14" />,
   pin: (
     <>
-      <path d="M9 4h6l-1 6 3 3H7l3-3z" />
-      <path d="M12 13v7" />
+      <path d="M9 4h6l-1 6 3 3H7l3-3-1-6z" />
+      <path d="M12 16v5" />
     </>
   ),
   grip: <path d="M8 7h8M8 12h8M8 17h8" />,
@@ -125,7 +130,9 @@ const paths: Record<string, ReactNode> = {
       <path d="M7 14h10v6H7z" />
     </>
   ),
-  upload: <path d="M12 16V5m-5 5 5-5 5 5M5 20h14" />,
+  upload: (
+    <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3M12 16V4M8 8l4-4 4 4" />
+  ),
   file: (
     <>
       <path d="M6 3h8l4 4v14H6z" />

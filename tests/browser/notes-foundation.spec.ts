@@ -44,6 +44,29 @@ test("new draft accepts typing while connecting and survives reload as local wor
   await expect(editor).toContainText("Still connecting");
 });
 
+test("reloading from the sync dot keeps what was just typed", async ({
+  page,
+}) => {
+  await seed(page);
+  await page.goto("/?fixture=1&session=stall");
+  await page
+    .getByRole("button", { name: "New note", exact: true })
+    .first()
+    .click();
+  const editor = page.getByRole("textbox", { name: "Note content" });
+  await expect(editor).toHaveClass(/ProseMirror/);
+  await editor.pressSequentially("Typed just before");
+  const reloaded = page.waitForEvent("load");
+  await page
+    .getByRole("button", { name: /^Sync status/ })
+    .last()
+    .click();
+  await reloaded;
+  await expect(
+    page.getByRole("button", { name: /Typed just before/ }).or(editor),
+  ).toContainText("Typed just before");
+});
+
 test("transient failures keep cached notes instead of signing out", async ({
   page,
 }) => {
@@ -95,8 +118,7 @@ test("same-account retry preserves the draft and subsequent save feedback", asyn
       ).__notesHarness.session.retry(),
     );
   } else {
-    // The status under the note list opens Settings → Account.
-    await page.locator(".connection-status").click();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("button", { name: "Retry connection" }).click();
     await page.getByRole("button", { name: "Notes", exact: true }).click();
   }
@@ -360,10 +382,8 @@ test("cached text and draft typing do not wait for the rich editor chunk", async
   await expect(
     page.getByRole("textbox", { name: "Note content" }),
   ).toContainText("Opening it does not need a session token");
-  const back = page.getByRole("button", { name: "‹ All notes" });
-  if (await back.isVisible()) await back.click();
   if (testInfo.project.name.includes("mobile"))
-    await page.getByRole("button", { name: "All notes", exact: true }).click();
+    await page.getByRole("button", { name: "Back to All Notes" }).click();
   await page
     .getByRole("button", { name: "New note", exact: true })
     .first()

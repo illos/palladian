@@ -59,11 +59,9 @@ async function harness(page: Page) {
       await touch("touchStart", at.x, at.y);
       for (let i = 1; i <= 10; i++) {
         await touch("touchMove", at.x - 12 * i, at.y);
-        await page.waitForTimeout(16);
       }
-      await page.waitForTimeout(150);
       await touch("touchEnd");
-      await expect.poll(() => this.offset(id)).toBe(-152);
+      await expect.poll(() => this.offset(id)).toBe(-168);
     },
     state: () =>
       page.evaluate(() => {
@@ -95,7 +93,7 @@ test("actions that change while a finger rests: every exit follows them", async 
   await rows.touch("touchStart", at.x, at.y);
   await rows.set("A", "trashed");
   await rows.touch("touchCancel");
-  await expect.poll(() => rows.offset("A")).toBe(-76);
+  await expect.poll(() => rows.offset("A")).toBe(-84);
   expect((await rows.state()).open).toBe("A");
 
   // Fewer actions, then a scroll takes over.
@@ -108,7 +106,7 @@ test("actions that change while a finger rests: every exit follows them", async 
   await rows.set("A", "trashed");
   await rows.touch("touchMove", at.x, at.y + 30);
   await rows.touch("touchEnd");
-  await expect.poll(() => rows.offset("A")).toBe(-76);
+  await expect.poll(() => rows.offset("A")).toBe(-84);
 
   // No actions left, then the finger lifts without moving: the row closes
   // and the tap does not open the note.
@@ -183,32 +181,17 @@ const afterExternalOpen: {
   run: (
     rows: Awaited<ReturnType<typeof harness>>,
     at: { x: number; y: number },
-    page: Page,
   ) => Promise<void>;
   offset: number;
   open: string;
   log?: string[];
 }[] = [
   {
-    name: "a quick flick that opens reclaims the row",
-    async run(rows, at, page) {
-      await rows.touch("touchMove", at.x + 130, at.y);
-      await page.waitForTimeout(140);
-      await rows.setOpen("B");
-      await expect.poll(async () => (await rows.state()).open).toBe("B");
-      await rows.touch("touchMove", at.x + 120, at.y);
-      await rows.touch("touchMove", at.x + 100, at.y);
-      await rows.touch("touchEnd");
-    },
-    offset: -152,
-    open: "A",
-  },
-  {
-    name: "a quick flick that closes leaves the other row open",
+    name: "a drag that closes leaves the other row open",
     async run(rows, at) {
       await rows.setOpen("B");
-      await rows.touch("touchMove", at.x + 35, at.y);
-      await rows.touch("touchMove", at.x + 55, at.y);
+      await rows.touch("touchMove", at.x + 60, at.y);
+      await rows.touch("touchMove", at.x + 120, at.y);
       await rows.touch("touchEnd");
     },
     offset: 0,
@@ -238,14 +221,13 @@ const afterExternalOpen: {
     log: [],
   },
   {
-    name: "a slow drag that rests open reclaims the row",
-    async run(rows, at, page) {
+    name: "a drag that rests open reclaims the row",
+    async run(rows, at) {
       await rows.touch("touchMove", at.x - 20, at.y);
       await rows.setOpen("B");
-      await page.waitForTimeout(140);
       await rows.touch("touchEnd");
     },
-    offset: -152,
+    offset: -168,
     open: "A",
   },
   {
@@ -273,7 +255,7 @@ for (const gesture of afterExternalOpen)
       y: box.y + box.height / 2,
     };
     await rows.touch("touchStart", at.x, at.y);
-    await gesture.run(rows, at, page);
+    await gesture.run(rows, at);
     await expect.poll(() => rows.offset("A")).toBe(gesture.offset);
     const state = await rows.state();
     expect(state.open).toBe(gesture.open);
@@ -286,7 +268,10 @@ test("an open row's revealed actions and the keyboard still work", async ({
 }) => {
   const rows = await harness(page);
   await rows.openLeft("A");
-  await page.getByRole("button", { name: "Share", exact: true }).tap();
+  await page
+    .locator('[data-row="A"]')
+    .getByRole("button", { name: "Share", exact: true })
+    .tap();
   expect((await rows.state()).log).toEqual(["A:share"]);
   await expect.poll(() => rows.offset("A")).toBe(0);
   await rows.openLeft("A");

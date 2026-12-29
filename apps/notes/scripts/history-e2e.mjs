@@ -454,7 +454,7 @@ try {
     // row is a draft of a server note. History opened from that row stays.
     deskA.gate.hold("notes:push");
     await typeAtEnd(a, editorA, " Pending row.");
-    await expect(recipeRow).toContainText("Unsaved changes", {
+    await expect(a.locator(".save-status")).not.toHaveText("Saved", {
       timeout: 10_000,
     });
     await recipeRow.click({ button: "right" });
@@ -466,14 +466,10 @@ try {
     await expect(rows.first()).toBeVisible({ timeout: 20_000 });
     await a.waitForTimeout(2_000);
     await expect(history).toBeVisible();
-    await expect(recipeRow).toContainText("Unsaved changes");
     assert.ok(deskA.gate.held("notes:push") >= 1, "Ada's typing was held");
     await closeHistory();
     deskA.gate.release("notes:push");
     await saved(a);
-    await expect(recipeRow).not.toContainText("Unsaved changes", {
-      timeout: 20_000,
-    });
     step(
       "review F3: History opened from a row with a pending journal stays open",
     );

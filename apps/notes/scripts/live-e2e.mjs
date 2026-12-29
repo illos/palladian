@@ -220,12 +220,9 @@ try {
   );
 
   // Sharing: invite a collaborator to the default notebook.
-  await a
-    .getByRole("button", { name: "All notes", exact: true })
-    .click()
-    .catch(() => {});
   await a.getByRole("button", { name: "Notes", exact: true }).first().click();
-  await a.getByRole("button", { name: "Sharing" }).click();
+  await a.getByRole("button", { name: "Notebook actions" }).click();
+  await a.getByRole("menuitem", { name: "Sharing and members…" }).click();
   const friendEmail = `bo-${randomBytes(4).toString("hex")}@example.test`;
   await a
     .getByLabel("Access")

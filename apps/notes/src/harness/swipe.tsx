@@ -67,7 +67,9 @@ function Harness() {
                 isOpen ? id : current === id ? null : current,
               )
             }
-            onAction={(action) => harness.log.push(`${id}:${action}`)}
+            onAction={(action) => {
+              harness.log.push(`${id}:${action}`);
+            }}
             onLongPress={() => harness.log.push(`${id}:long-press`)}
             onMenu={() => harness.log.push(`${id}:menu`)}
           >

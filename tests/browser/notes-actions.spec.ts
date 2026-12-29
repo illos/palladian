@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { settled } from "./support";
 
 async function seed(page: Page) {
   await page.goto("/?fixture=seed&session=stall");
@@ -24,6 +25,7 @@ async function touch(page: Page) {
       touchPoints: type === "touchEnd" ? [] : [{ x, y }],
     });
   return {
+    send,
     async longPress(x: number, y: number) {
       await send("touchStart", x, y);
       await page.waitForTimeout(650);
@@ -112,7 +114,7 @@ test("phones: a long press opens the action sheet; swipes need the server", asyn
     "Export as Markdown",
     "Print or save as PDF",
   ]);
-  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toBeHidden();
   // The long press did not open the note.
   await expect(
@@ -137,7 +139,7 @@ test("phones: releasing the long press over the new sheet does not pick an actio
 }, info) => {
   test.skip(!info.project.name.includes("mobile"), "touch layout");
   // A short screen: the sheet opens under the finger.
-  await page.setViewportSize({ width: 430, height: 460 });
+  await page.setViewportSize({ width: 430, height: 380 });
   await seed(page);
   const fingers = await touch(page);
   const point = await rowCenter(page, /^Welcome to your notes/);
@@ -146,16 +148,19 @@ test("phones: releasing the long press over the new sheet does not pick an actio
   });
   let downloads = 0;
   page.on("download", () => downloads++);
-  await fingers.longPress(point.x, point.y);
+  await fingers.send("touchStart", point.x, point.y);
+  await settled(sheet);
   const under = await page.evaluate(
-    ({ x, y }) => document.elementFromPoint(x, y)?.closest("dialog") !== null,
+    ({ x, y }) =>
+      document.elementFromPoint(x, y)?.closest('[role="dialog"]') !== null,
     point,
   );
   expect(under).toBe(true);
+  await fingers.send("touchEnd", point.x, point.y);
   await page.waitForTimeout(300);
   await expect(sheet).toBeVisible();
   expect(downloads).toBe(0);
-  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toBeHidden();
 });
 
@@ -171,7 +176,7 @@ test("the open note's … menu offers its actions", async ({ page }, info) => {
     "Print or save as PDF",
   ]);
   if (info.project.name.includes("mobile"))
-    await menu.getByRole("button", { name: "Cancel" }).click();
+    await menu.getByRole("button", { name: "Close" }).click();
   else await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(
@@ -188,9 +193,9 @@ test("phones: swipe up from the bottom bar opens the navigation, swipe down clos
   const bar = (await page.locator(".mobile-home-bar").boundingBox())!;
   await fingers.drag(bar.x + bar.width / 2, bar.y + 10, 0, -120);
   const sheet = page.getByRole("dialog", { name: "Navigation" });
-  await expect(sheet).toBeVisible();
+  await settled(sheet);
   const box = (await sheet.boundingBox())!;
-  await fingers.drag(box.x + box.width / 2, box.y + 30, 0, 160);
+  await fingers.drag(box.x + box.width / 2, box.y + 8, 0, 160);
   await expect(sheet).toBeHidden();
 });
 
@@ -230,12 +235,12 @@ test("the cached arrangement orders the list offline: pins first, then the chose
     page.locator(".note-row").first().locator(".row-pin"),
   ).toHaveCount(1);
   // Offline, the order shows but cannot be changed.
-  await expect(page.getByRole("combobox", { name: "Sort notes" })).toHaveValue(
-    "alpha",
-  );
-  await expect(
-    page.getByRole("combobox", { name: "Sort notes" }),
-  ).toBeDisabled();
+  await page.getByRole("button", { name: "List actions" }).click();
+  const sort = page
+    .getByRole("dialog", { name: "Actions for All Notes" })
+    .getByRole("button", { name: /^Sort/ });
+  await expect(sort).toContainText("Alphabetical");
+  await expect(sort).toBeDisabled();
   // The arrangement is kept with the account's cache across a reload.
   await page.goto("/?fixture=1&session=stall");
   await expect(page.locator(".note-row strong").first()).toHaveText(

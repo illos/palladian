@@ -8,19 +8,22 @@ const SLOP = 8;
 type Anchor = { x: number; y: number };
 
 /**
- * A notebook in the navigation: opens the notebook, shows how many notes
+ * All Notes or a notebook in the navigation: opens it, shows how many notes
  * this device has in it, and opens its menu. Wide screens open the menu by
- * right-click, the hover "…" or the context-menu key; touch screens by a long
- * press (500 ms without moving). The click ending a long press is ignored,
- * menu or not. Without a menu, the browser's own context menu is left alone.
+ * right-click, the context-menu key or the "…" beside the one that is open;
+ * touch screens by a long press (500 ms without moving). The click ending a
+ * long press is ignored, menu or not. Without a menu, the browser's own
+ * context menu is left alone.
  */
 export function NotebookNavItem({
+  icon,
   name,
   title,
   count,
   shared,
   active,
   dropping,
+  menuButton,
   hasMenu,
   onSelect,
   onMenu,
@@ -28,6 +31,7 @@ export function NotebookNavItem({
   onDragLeave,
   onDrop,
 }: {
+  icon: "notes" | "notebook";
   name: string;
   title: string;
   count: number;
@@ -35,12 +39,14 @@ export function NotebookNavItem({
   active: boolean;
   dropping: boolean;
   hasMenu: boolean;
+  /** The name of the "…" beside it, where it has one. */
+  menuButton: string | null;
   onSelect: () => void;
   /** At the pointer or button on wide screens; null opens the phone sheet. */
   onMenu: (anchor: Anchor | null) => void;
-  onDragOver: (event: DragEvent<HTMLButtonElement>) => void;
-  onDragLeave: () => void;
-  onDrop: (event: DragEvent<HTMLButtonElement>) => void;
+  onDragOver?: (event: DragEvent<HTMLButtonElement>) => void;
+  onDragLeave?: () => void;
+  onDrop?: (event: DragEvent<HTMLButtonElement>) => void;
 }) {
   const press = useRef<{
     pointer: number;
@@ -118,26 +124,23 @@ export function NotebookNavItem({
         onDragLeave={onDragLeave}
         onDrop={onDrop}
       >
-        <Icon name="notebook" size={17} />
-        <span>{name}</span>
+        <Icon name={icon} size={15} />
+        <span className="nav-name">{name}</span>
         {shared && <small>Shared</small>}
         {/* A visual aid: the list header states the count for every reader. */}
         <small className="nav-count" aria-hidden="true">
           {count}
         </small>
       </button>
-      {hasMenu && (
+      {hasMenu && menuButton && (
         <button
           type="button"
           className="nav-more"
-          // A pointer shortcut, as on note rows: keyboards use the
-          // context-menu key on the notebook or the list header's "…".
-          aria-hidden="true"
-          tabIndex={-1}
-          title={`${name} actions`}
+          aria-label={menuButton}
+          title={menuButton}
           onClick={(event) => {
             const box = event.currentTarget.getBoundingClientRect();
-            onMenu({ x: box.left, y: box.bottom });
+            onMenu({ x: box.left, y: box.bottom + 4 });
           }}
         >
           <Icon name="more" size={16} />

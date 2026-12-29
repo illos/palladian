@@ -79,12 +79,16 @@ test("wide screens open Account and switch tabs in the rail", async ({
   ).toBeVisible();
 });
 
-test("the status under the notes opens Account, with Retry and Sign out offline", async ({
+test("Account offers Retry and Sign out while there is no connection", async ({
   page,
 }, info) => {
   await seed(page);
-  await expect(page.locator(".connection-footer details")).toHaveCount(0);
-  await page.locator(".connection-status").click();
+  const phone = info.project.name.includes("mobile");
+  if (phone)
+    await page.getByRole("button", { name: "Open navigation" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  if (phone)
+    await page.getByRole("button", { name: "Account", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Account", exact: true }),
   ).toBeVisible();
@@ -103,7 +107,7 @@ test("the status under the notes opens Account, with Retry and Sign out offline"
   await expect(
     page.getByRole("button", { name: "Sign out of this device" }),
   ).toHaveCount(0);
-  if (info.project.name.includes("mobile"))
+  if (phone)
     await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Notes", exact: true }).click();
   await expect(

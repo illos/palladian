@@ -1096,6 +1096,8 @@ test("with files on, file notes list with a type icon and their type and size; a
     },
     { objectId: IMAGE_ID, bytes: PHOTO.toString("base64") },
   );
+  if (phone(info))
+    await page.getByRole("button", { name: "Search", exact: true }).click();
   await page.getByRole("searchbox").fill("harb");
   const thumbnail = photoRow.locator(".row-file-visual img");
   await expect(thumbnail).toBeVisible();
@@ -1229,7 +1231,7 @@ const notesTitled = async (page: Page, title: string) =>
 /** On phones the note covers the list; back to it. */
 async function backToList(page: Page, info: { project: { name: string } }) {
   if (phone(info))
-    await page.getByRole("button", { name: "All notes" }).click();
+    await page.getByRole("button", { name: "Back to All Notes" }).click();
 }
 
 test("with files on and a connection, the list takes a file (Upload on phones, a drop on wide screens) and makes a file note", async ({

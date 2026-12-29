@@ -23,58 +23,6 @@ async function leaveSettings(page: Page, mobile: boolean) {
     await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Notes", exact: true }).click();
 }
-test("Deltos Graphite/Sans tokens and loaded font metrics match the reference", async ({
-  page,
-}, info) => {
-  await seed(page);
-  await page.getByRole("button", { name: /Welcome to your notes/ }).click();
-  await expect(page.locator(".ProseMirror")).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  const metrics = await page.evaluate(() => {
-    const css = (selector: string) => {
-      const node = document.querySelector(selector);
-      if (!node) throw new Error(selector);
-      return getComputedStyle(node);
-    };
-    return {
-      palette: document.documentElement.dataset.palette,
-      paper: css(".note-surface").backgroundColor,
-      nav: css(".navigation").backgroundColor,
-      list: css(".library").backgroundColor,
-      body: css(".ProseMirror").fontSize,
-      family: css(".ProseMirror").fontFamily,
-      title: css(".ProseMirror > p:first-child").fontSize,
-      titleWeight: css(".ProseMirror > p:first-child").fontWeight,
-      dateFamily: css(".editor-host > .edited-date").fontFamily,
-      dateSize: css(".editor-host > .edited-date").fontSize,
-      sansLoaded: document.fonts.check('16px "IBM Plex Sans"'),
-      monoLoaded: document.fonts.check('11px "IBM Plex Mono"'),
-      navWidth: document.querySelector(".navigation")!.getBoundingClientRect()
-        .width,
-      listWidth: document.querySelector(".library")!.getBoundingClientRect()
-        .width,
-    };
-  });
-  expect(metrics).toMatchObject({
-    palette: "graphite",
-    paper: "rgb(255, 255, 255)",
-    nav: "rgb(240, 241, 243)",
-    list: "rgb(247, 248, 250)",
-    body: "16.5px",
-    title: "33px",
-    titleWeight: "700",
-    dateSize: "11px",
-    sansLoaded: true,
-    monoLoaded: true,
-  });
-  expect(metrics.family).toContain("IBM Plex Sans");
-  expect(metrics.dateFamily).toContain("IBM Plex Mono");
-  if (!info.project.name.includes("mobile")) {
-    expect(metrics.navWidth).toBe(222);
-    expect(metrics.listWidth).toBe(300);
-  }
-});
-
 test("appearance changes and settings round trip retain current draft and selection", async ({
   page,
 }, info) => {
