@@ -20,9 +20,10 @@ test("a move that takes a note away from someone asks first, and no leaves it", 
     asked.push(losing);
     return yes;
   };
-  expect(await moveNote(client, "n1", "b2", answer(false))).toBe(false);
+  const show = (send: () => Promise<unknown>) => send();
+  await moveNote(client, "n1", "b2", answer(false), show);
   expect(moves).toEqual([]);
-  expect(await moveNote(client, "n1", "b2", answer(true))).toBe(true);
+  await moveNote(client, "n1", "b2", answer(true), show);
   expect(moves).toEqual([
     ["lifecycle:move", { noteId: "n1", notebookId: "b2" }],
   ]);

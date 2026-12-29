@@ -21,9 +21,9 @@ export interface NotebookTarget {
 export const notebookActionLabels: Record<NotebookActionId, string> = {
   new: "New note here",
   rename: "Rename",
-  describe: "Description…",
-  sharing: "Sharing and members…",
-  members: "Members…",
+  describe: "Description",
+  sharing: "Sharing and members",
+  members: "Members",
   default: "Set as default",
   delete: "Delete notebook…",
 };

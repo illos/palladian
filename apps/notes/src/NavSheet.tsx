@@ -165,11 +165,13 @@ export function NavSheet({
     const before = document.activeElement;
     panel.current?.focus({ preventScroll: true });
     return () => {
-      // Closed by the keyboard: back to where it was opened from.
+      // Closed by the keyboard: back to where it was opened from. Not from
+      // naming a notebook, or the handle lights up after every one.
+      const held = document.activeElement;
       if (
         before instanceof HTMLElement &&
-        (document.activeElement === document.body ||
-          panel.current?.contains(document.activeElement))
+        (held === document.body || panel.current?.contains(held)) &&
+        !held?.matches("input")
       )
         before.focus({ preventScroll: true });
     };

@@ -30,6 +30,7 @@ import {
   type VersionPageResult,
 } from "./versions";
 import { PageHeader } from "./NotePage";
+import { HISTORY_PAGE } from "./prewarm";
 import "./history.css";
 
 /**
@@ -40,8 +41,6 @@ import "./history.css";
  * in wiki/archive/palladian/reviews/notes-history-implementation.md). Editors only (D13): the
  * server refuses everyone else.
  */
-
-const PAGE = 30;
 
 type Compare = "version" | "previous" | "current";
 const compareLabels: Record<Compare, string> = {
@@ -181,7 +180,7 @@ function VersionList({
             query: api.history.list,
             args: {
               noteId,
-              limit: PAGE,
+              limit: HISTORY_PAGE,
               ...(before === undefined ? {} : { before }),
             },
           },
@@ -229,7 +228,9 @@ function VersionList({
           </button>
         </li>
       ))}
-      {chain.end === "loading" && <li className="history-loading">Loading…</li>}
+      {chain.end === "loading" && (
+        <li className="history-loading loading">Loading…</li>
+      )}
       {chain.end === "done" && !chain.versions.length && (
         <li className="history-empty">No versions yet.</li>
       )}
@@ -361,7 +362,7 @@ function VersionView({
       )}
       <div className="history-content">
         {shown === undefined || shownDoc === null ? (
-          <p className="history-loading">Loading…</p>
+          <p className="history-loading loading">Loading…</p>
         ) : compare === "version" ? (
           <RenderedDoc doc={shownDoc} />
         ) : diff ? (
@@ -372,7 +373,7 @@ function VersionView({
             <DiffView diff={diff} />
           </>
         ) : current === null && compare === "current" ? null : (
-          <p className="history-loading">Loading…</p>
+          <p className="history-loading loading">Loading…</p>
         )}
       </div>
       <NewNoteControls

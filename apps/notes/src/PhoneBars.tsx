@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Icon } from "./Icons";
 import type { NavSheetControl } from "./NavSheet";
 
@@ -124,4 +124,51 @@ export function usePublishedHeight(bar: React.RefObject<HTMLElement | null>) {
     observer.observe(element);
     return () => observer.disconnect();
   }, [bar]);
+}
+
+/**
+ * Tell the page how much of its bottom the on-screen keyboard covers
+ * (`--keyboard-inset`, and `data-keyboard` while it is up). An iPhone lays the
+ * page out as if the keyboard were not there, so whatever is fixed to the
+ * bottom has to move up by itself: the formatting bar, the link form, a sheet
+ * with a name field in it.
+ */
+export function useKeyboardInset() {
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const root = document.documentElement;
+    let frame = 0;
+    let last = -1;
+    const place = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const below = innerHeight - viewport.height - viewport.offsetTop;
+        const covered =
+          viewport.scale > 1.01 ? 0 : Math.max(0, Math.round(below));
+        if (covered === last) return;
+        last = covered;
+        root.style.setProperty("--keyboard-inset", `${covered}px`);
+        // More than browser toolbars take: the keyboard is up.
+        const up = covered > 120;
+        if (up === root.hasAttribute("data-keyboard")) return;
+        root.toggleAttribute("data-keyboard", up);
+        // A sheet gets shorter to make room; keep the field and its buttons
+        // in sight.
+        const field = document.activeElement;
+        if (up && field?.closest(".sheet, .nav-sheet"))
+          (field.closest("form") ?? field).scrollIntoView({ block: "nearest" });
+      });
+    };
+    place();
+    viewport.addEventListener("resize", place);
+    viewport.addEventListener("scroll", place);
+    return () => {
+      cancelAnimationFrame(frame);
+      viewport.removeEventListener("resize", place);
+      viewport.removeEventListener("scroll", place);
+      root.style.removeProperty("--keyboard-inset");
+      root.removeAttribute("data-keyboard");
+    };
+  }, []);
 }

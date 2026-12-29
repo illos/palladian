@@ -30,13 +30,27 @@ export function useToasts() {
 
 export function ToastHost({
   toasts,
+  sheetOpen,
   dismiss,
 }: {
   toasts: Toast[];
+  /** A phone's sheet is up. */
+  sheetOpen: boolean;
   dismiss: (id: number) => void;
 }) {
+  // Over a sheet's buttons a notice would take the taps meant for them. One
+  // already showing goes under the sheet; one the sheet causes shows above it.
+  const overSheet = useRef({ id: 0, over: false });
+  const newest = toasts.at(-1)?.id ?? 0;
+  if (newest !== overSheet.current.id)
+    overSheet.current = { id: newest, over: sheetOpen };
   return (
-    <div className="toasts" role="status" aria-live="polite">
+    <div
+      className="toasts"
+      data-over-sheet={overSheet.current.over || undefined}
+      role="status"
+      aria-live="polite"
+    >
       {toasts.map((toast) => (
         <div key={toast.id} className="toast">
           <span>{toast.message}</span>

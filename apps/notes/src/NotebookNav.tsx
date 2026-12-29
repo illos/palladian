@@ -1,11 +1,10 @@
 import { useRef, type DragEvent } from "react";
 import { Icon } from "./Icons";
+import { menuAt, type MenuAnchor } from "./menu-anchor";
 
 /** A long press is a touch held this long without moving (as on note rows). */
 const LONG_PRESS = 500;
 const SLOP = 8;
-
-type Anchor = { x: number; y: number };
 
 /**
  * All Notes or a notebook in the navigation: opens it, shows how many notes
@@ -43,7 +42,7 @@ export function NotebookNavItem({
   menuButton: string | null;
   onSelect: () => void;
   /** At the pointer or button on wide screens; null opens the phone sheet. */
-  onMenu: (anchor: Anchor | null) => void;
+  onMenu: (anchor: MenuAnchor | null) => void;
   onDragOver?: (event: DragEvent<HTMLButtonElement>) => void;
   onDragLeave?: () => void;
   onDrop?: (event: DragEvent<HTMLButtonElement>) => void;
@@ -116,8 +115,7 @@ export function NotebookNavItem({
           if (lastInput.current === "mouse")
             onMenu({ x: event.clientX, y: event.clientY });
           else if (lastInput.current === "keyboard") {
-            const box = event.currentTarget.getBoundingClientRect();
-            onMenu({ x: box.left + 24, y: box.bottom });
+            onMenu(menuAt(event.currentTarget));
           }
         }}
         onDragOver={onDragOver}
@@ -138,10 +136,7 @@ export function NotebookNavItem({
           className="nav-more"
           aria-label={menuButton}
           title={menuButton}
-          onClick={(event) => {
-            const box = event.currentTarget.getBoundingClientRect();
-            onMenu({ x: box.left, y: box.bottom + 4 });
-          }}
+          onClick={(event) => onMenu(menuAt(event.currentTarget))}
         >
           <Icon name="more" size={16} />
         </button>

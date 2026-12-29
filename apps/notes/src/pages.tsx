@@ -253,7 +253,7 @@ function ConsentForm({
       )}
       <fieldset>
         <legend>Notebooks this agent can use</legend>
-        {notebooks === undefined && <p>Loading…</p>}
+        {notebooks === undefined && <p className="loading">Loading…</p>}
         {owned.map((notebook) => (
           <label key={notebook.id} className="consent-notebook">
             <span>{notebook.name}</span>
@@ -346,7 +346,7 @@ export function ConnectPage({ session, connection, liveBox }: PageProps) {
   if (!info)
     return (
       <Page title="Connect an agent">
-        <p>Loading…</p>
+        <p className="loading">Loading…</p>
       </Page>
     );
   if (snapshot.status !== "ready" || !live || !state.ready)
@@ -396,7 +396,7 @@ function InviteBody({
         new password to continue.
       </p>
     );
-  if (preview === undefined) return <p>Loading…</p>;
+  if (preview === undefined) return <p className="loading">Loading…</p>;
   if (preview === null) return <p>This invitation link is not valid.</p>;
   if (preview.status !== "open" || preview.expiresAt < Date.now())
     return (
@@ -553,7 +553,7 @@ export function InvitePage(props: PageProps) {
           <InviteBody {...props} token={token} />
         </ConvexProvider>
       ) : (
-        <p>Loading…</p>
+        <p className="loading">Loading…</p>
       )}
     </Page>
   );
@@ -721,7 +721,7 @@ export function ResetPage(props: PageProps) {
       ) : live ? (
         <ResetBody {...props} token={token} />
       ) : (
-        <p>Loading…</p>
+        <p className="loading">Loading…</p>
       )}
     </Page>
   );

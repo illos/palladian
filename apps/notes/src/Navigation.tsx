@@ -1,9 +1,9 @@
 import { useState, type DragEvent } from "react";
 import { Icon } from "./Icons";
+import type { MenuAnchor } from "./menu-anchor";
 import { NotebookNavItem } from "./NotebookNav";
 import { Wordmark } from "./Wordmark";
 
-type Anchor = { x: number; y: number };
 /** What the list shows: All Notes, Trash, Settings or a notebook's ID. */
 export type NavCurrent =
   | { kind: "all" }
@@ -32,6 +32,7 @@ export function Navigation({
   canCreate,
   dropTarget,
   onOpen,
+  onNearSettings,
   onMenu,
   onCreate,
   dropProps,
@@ -45,8 +46,10 @@ export function Navigation({
   /** The notebook a note is being dragged over. */
   dropTarget: string | null;
   onOpen: (target: NavCurrent) => void;
+  /** The pointer or a finger is on Settings, which likely opens next. */
+  onNearSettings: () => void;
   /** A notebook's menu, or All Notes' for null. */
-  onMenu: (notebookId: string | null, anchor: Anchor | null) => void;
+  onMenu: (notebookId: string | null, anchor: MenuAnchor | null) => void;
   /** Resolves to whether the notebook was made. */
   onCreate: (name: string) => Promise<boolean>;
   dropProps: (notebookId: string) => {
@@ -103,6 +106,7 @@ export function Navigation({
             key={kind}
             type="button"
             className={current.kind === kind ? "nav-item active" : "nav-item"}
+            onPointerEnter={kind === "settings" ? onNearSettings : undefined}
             onClick={() => onOpen({ kind })}
           >
             <Icon name={kind} size={15} />

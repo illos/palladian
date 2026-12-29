@@ -45,6 +45,23 @@ test("new draft accepts typing while connecting and survives reload as local wor
   await expect(editor).toContainText("Still connecting");
 });
 
+test("Back on a phone closes the note and stays in the app", async ({
+  page,
+}, info) => {
+  test.skip(!info.project.name.includes("mobile"), "phone layout");
+  await seed(page);
+  const row = page.getByRole("button", { name: /Welcome to your notes/ });
+  await row.click();
+  await expect(
+    page.getByRole("textbox", { name: "Note content" }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(row).toBeVisible();
+  await expect(
+    page.getByRole("textbox", { name: "Note content" }),
+  ).toBeHidden();
+});
+
 test("reloading from the sync dot keeps what was just typed", async ({
   page,
 }) => {

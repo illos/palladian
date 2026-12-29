@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "./Icons";
+import type { MenuAnchor } from "./menu-anchor";
 import { actionLabels, type ActionId } from "./note-actions";
 import { actionIcons } from "./SwipeRow";
 
@@ -12,6 +13,8 @@ export interface MenuItem<Id extends string> {
   /** Edited where it stands instead of picked. */
   field?: {
     value: string;
+    /** Several lines, with this said under them. It may be empty. */
+    long?: string;
     /** Resolves to whether it was saved. */
     onSave: (value: string) => Promise<boolean>;
   };
@@ -138,11 +141,13 @@ export function MenuRows<Id extends string>({
 function MenuField({
   label,
   value,
+  long,
   onSave,
   onDone,
 }: {
   label: string;
   value: string;
+  long?: string;
   onSave: (value: string) => Promise<boolean>;
   onDone: () => void;
 }) {
@@ -154,7 +159,7 @@ function MenuField({
       onSubmit={(event) => {
         event.preventDefault();
         const next = text.trim();
-        if (!next || busy) return;
+        if ((!next && !long) || busy) return;
         if (next === value) return onDone();
         setBusy(true);
         void onSave(next)
@@ -162,14 +167,32 @@ function MenuField({
           .finally(() => setBusy(false));
       }}
     >
-      <input
-        aria-label={label}
-        autoFocus
-        value={text}
-        maxLength={100}
-        onFocus={(event) => event.currentTarget.select()}
-        onChange={(event) => setText(event.target.value)}
-      />
+      {long ? (
+        <>
+          <textarea
+            aria-label={label}
+            autoFocus
+            rows={4}
+            value={text}
+            maxLength={1000}
+            onFocus={(event) => {
+              const end = event.currentTarget.value.length;
+              event.currentTarget.setSelectionRange(end, end);
+            }}
+            onChange={(event) => setText(event.target.value)}
+          />
+          <p>{long}</p>
+        </>
+      ) : (
+        <input
+          aria-label={label}
+          autoFocus
+          value={text}
+          maxLength={100}
+          onFocus={(event) => event.currentTarget.select()}
+          onChange={(event) => setText(event.target.value)}
+        />
+      )}
       <button type="submit" className="primary" disabled={busy}>
         Save
       </button>
@@ -180,6 +203,8 @@ function MenuField({
   );
 }
 
+const EDGE = 8;
+
 /**
  * A small menu at the pointer or button, for wide screens. Escape and a click
  * outside close it. Phones use `Sheet`.
@@ -187,34 +212,51 @@ function MenuField({
 export function PointerMenu({
   label,
   anchor,
-  rows,
   onClose,
   children,
 }: {
   label: string;
-  anchor: { x: number; y: number };
-  /** How many entries it has, to keep it on screen. */
-  rows: number;
+  anchor: MenuAnchor;
   onClose: () => void;
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const pressedOutside = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     dialog.showModal();
+    // Near the bottom or right it opens the other way, so the pointer is
+    // never on an entry (the last one is Move to Trash).
+    const place = () => {
+      const { offsetWidth: width, offsetHeight: height } = dialog;
+      const fits = (start: number, size: number, screen: number) =>
+        start + size <= screen - EDGE;
+      const left = fits(anchor.x, width, innerWidth)
+        ? anchor.x
+        : anchor.x - width;
+      const top = fits(anchor.y, height, innerHeight)
+        ? anchor.y
+        : (anchor.above ?? anchor.y) - height;
+      dialog.style.left = `${Math.max(EDGE, left)}px`;
+      dialog.style.top = `${Math.max(EDGE, Math.min(top, innerHeight - EDGE - height))}px`;
+    };
+    place();
     dialog.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
-  }, []);
+    // An entry that opens in place (Sort, Rename) makes it taller.
+    const observer = new ResizeObserver(() => {
+      const box = dialog.getBoundingClientRect();
+      if (box.bottom > innerHeight - EDGE)
+        dialog.style.top = `${Math.max(EDGE, innerHeight - EDGE - box.height)}px`;
+    });
+    observer.observe(dialog);
+    return () => observer.disconnect();
+  }, [anchor]);
   return (
     <dialog
       ref={ref}
       className="action-menu"
       aria-label={label}
-      style={{
-        left: Math.max(8, Math.min(anchor.x, innerWidth - 248)),
-        top: Math.max(8, Math.min(anchor.y, innerHeight - (rows * 40 + 60))),
-      }}
       onCancel={(event) => {
         event.preventDefault();
         onClose();

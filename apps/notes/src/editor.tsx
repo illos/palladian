@@ -1013,40 +1013,6 @@ export function NoteEditor({
       region.removeEventListener("click", tap);
     };
   }, [document, binding, editable]);
-  useEffect(() => {
-    // The iOS keyboard covers the bottom of the layout viewport, where the
-    // phone formatting bar is fixed; publish how much it covers so the bar
-    // can sit on top of it.
-    const viewport = window.visualViewport;
-    if (!viewport) return;
-    const root = window.document.documentElement;
-    let frame = 0;
-    const place = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const covered =
-          viewport.scale > 1.01
-            ? 0
-            : window.innerHeight - viewport.height - viewport.offsetTop;
-        root.style.setProperty(
-          "--keyboard-inset",
-          `${Math.max(0, Math.round(covered))}px`,
-        );
-        // More than browser toolbars take: the keyboard is up.
-        root.toggleAttribute("data-keyboard", covered > 120);
-      });
-    };
-    place();
-    viewport.addEventListener("resize", place);
-    viewport.addEventListener("scroll", place);
-    return () => {
-      cancelAnimationFrame(frame);
-      viewport.removeEventListener("resize", place);
-      viewport.removeEventListener("scroll", place);
-      root.style.removeProperty("--keyboard-inset");
-      root.removeAttribute("data-keyboard");
-    };
-  }, []);
   const phoneTools = useRef<HTMLDivElement>(null);
   usePublishedHeight(phoneTools);
   const runTool = (tool: Tool) => {

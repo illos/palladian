@@ -16,7 +16,7 @@ import {
 import { usePaginatedQuery } from "convex-helpers/react";
 import { api } from "@palladian/notes-backend/api";
 import type { Id } from "@palladian/notes-backend/dataModel";
-import type { CachedNotebook } from "./cache";
+import type { CachedNotebook, NoteSummary } from "./cache";
 import type { AuthClient } from "./auth-service";
 import type { LiveController } from "./live";
 import { transportError } from "./live";
@@ -28,6 +28,7 @@ import {
   SettingsRowButton,
   SettingsSection,
   SettingsSelect,
+  useChosen,
   SettingsSwitch,
 } from "./SettingsRows";
 import { PasswordInput } from "./SignIn";
@@ -37,7 +38,7 @@ type Panel =
   | "account"
   | "security"
   | "share"
-  | "notebook"
+  | "members"
   | "info"
   | "delete-notebook";
 type Role = "read" | "edit";
@@ -99,10 +100,10 @@ function Modal({
 }
 
 function RoleSelect({
-  value,
+  value: saved,
   onChange,
   allowNone,
-  disabled,
+  disabled = false,
   label,
 }: {
   value: string;
@@ -111,12 +112,16 @@ function RoleSelect({
   disabled?: boolean;
   label: string;
 }) {
+  const [value, choose] = useChosen(saved, disabled);
   return (
     <select
       aria-label={label}
       value={value}
       disabled={disabled}
-      onChange={(event) => onChange(event.target.value)}
+      onChange={(event) => {
+        choose(event.target.value);
+        onChange(event.target.value);
+      }}
     >
       <option value="read">Can read</option>
       <option value="edit">Can edit</option>
@@ -281,8 +286,13 @@ function ShareNote({ noteId }: { noteId: Id<"notes"> }) {
   const setMember = useMutation(api.sharing.setNoteMember);
   const invite = useMutation(api.invitations.create);
   const { error, busy, run } = useAction();
+  const [restricted, choose] = useChosen(!!access?.restricted, busy);
+  const restrict = (next: boolean) => {
+    choose(next);
+    void run(() => setRestricted({ noteId, restricted: next }));
+  };
   if (note === undefined || access === undefined)
-    return <p className="muted">Loading…</p>;
+    return <p className="muted loading">Loading…</p>;
   if (!note || !access) return <p>This note is not available.</p>;
   const canShare = access.canShare;
   const granted = new Set(access.grants.map((g) => g.principalId as string));
@@ -295,10 +305,8 @@ function ShareNote({ noteId }: { noteId: Id<"notes"> }) {
             <input
               type="radio"
               name="scope"
-              checked={!access.restricted}
-              onChange={() =>
-                void run(() => setRestricted({ noteId, restricted: false }))
-              }
+              checked={!restricted}
+              onChange={() => restrict(false)}
             />
             Everyone with access to {note.notebook.name}
           </label>
@@ -306,10 +314,8 @@ function ShareNote({ noteId }: { noteId: Id<"notes"> }) {
             <input
               type="radio"
               name="scope"
-              checked={access.restricted}
-              onChange={() =>
-                void run(() => setRestricted({ noteId, restricted: true }))
-              }
+              checked={restricted}
+              onChange={() => restrict(true)}
             />
             Only the people and agents listed below
           </label>
@@ -433,7 +439,7 @@ function PublicLink({ noteId }: { noteId: Id<"notes"> }) {
                   disabled={busy}
                   onClick={() => void run(() => unpublish({ noteId }))}
                 >
-                  Stop sharing publicly
+                  Stop sharing
                 </button>
               )}
               {status.canReplace && (
@@ -500,25 +506,37 @@ function longDate(timestamp: number) {
   });
 }
 
-/** Facts about a note: dates, notebook, size and ownership. */
+/**
+ * Facts about a note: dates, notebook, size and ownership. What this device
+ * knows shows at once; the server adds the rest.
+ */
 function NoteInfo({
   noteId,
   text,
+  row,
+  notebooks,
 }: {
   noteId: Id<"notes">;
   /** The note's text as this device has it, for word and character counts. */
   text: string | undefined;
+  row: NoteSummary | undefined;
+  notebooks: CachedNotebook[];
 }) {
   const note = useQuery(api.notes.get, { noteId });
   const me = useQuery(api.account.me, {});
-  const words = text?.trim() ? text.trim().split(/\s+/).length : 0;
-  if (note === undefined) return <p className="muted">Loading…</p>;
   if (note === null) return <p>This note is not available to you.</p>;
-  const mine = (id: string) => !!me && id === me.id;
+  if (!note && !row) return <p className="muted loading">Loading…</p>;
+  const createdAt = note?.summary.createdAt ?? row?.createdAt;
+  const editedAt = note?.summary.editedAt ?? row?.updatedAt;
+  const role = note?.summary.role ?? row?.role;
+  const book = note
+    ? note.notebook?.name
+    : notebooks.find((n) => n.id === row?.notebookId)?.name;
+  const words = text?.trim() ? text.trim().split(/\s+/).length : 0;
   const facts: [string, ReactNode][] = [
-    ["Created", longDate(note.summary.createdAt)],
-    ["Edited", longDate(note.summary.editedAt)],
-    ["Notebook", note.notebook?.name ?? "Shared with you"],
+    ["Created", createdAt ? longDate(createdAt) : "…"],
+    ["Edited", editedAt ? longDate(editedAt) : "…"],
+    ["Notebook", book ?? "Shared with you"],
   ];
   if (text !== undefined)
     facts.push(
@@ -527,19 +545,16 @@ function NoteInfo({
     );
   facts.push([
     "Owner",
-    mine(note.ownerId) ? "You" : "Someone who shared it with you",
+    role === "owner" ? "You" : "Someone who shared it with you",
   ]);
-  if (note.creatorId !== note.ownerId)
+  if (note && note.creatorId !== note.ownerId)
     facts.push([
       "Made by",
-      mine(note.creatorId) ? "You" : "A collaborator or agent",
+      me && note.creatorId === me.id ? "You" : "A collaborator or agent",
     ]);
-  if (note.summary.role !== "owner")
-    facts.push([
-      "Access",
-      note.summary.role === "edit" ? "Can edit" : "Can read",
-    ]);
-  if (note.summary.trashed)
+  if (role && role !== "owner")
+    facts.push(["Access", role === "edit" ? "Can edit" : "Can read"]);
+  if (note?.summary.trashed)
     facts.push([
       "In Trash",
       note.summary.trashedAt
@@ -558,138 +573,78 @@ function NoteInfo({
   );
 }
 
-function NotebookPanel({
+/** Who can open a notebook, and for its owner, their access and adding more. */
+function NotebookMembers({
   notebookId,
-  focus,
-  onClose,
+  isOwner,
 }: {
   notebookId: Id<"notebooks">;
-  /** What the notebook menu opened it for. */
-  focus?: "description" | "members" | undefined;
-  onClose: () => void;
+  isOwner: boolean;
 }) {
-  const descriptionInput = useRef<HTMLTextAreaElement>(null);
-  const memberSection = useRef<HTMLDivElement>(null);
-  const update = useMutation(api.notebooks.update);
   const setMember = useMutation(api.sharing.setNotebookMember);
   const invite = useMutation(api.invitations.create);
   const members = useQuery(api.sharing.notebookMembers, { notebookId });
-  const notebooks = useQuery(api.library.notebooks, {});
-  const notebook = notebooks?.find((n) => n.id === notebookId);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
   const { error, busy, run } = useAction();
-  useEffect(() => {
-    if (notebook) {
-      setName(notebook.name);
-      setDescription(notebook.description);
-    }
-  }, [notebook?.id]);
-  // Once loaded, start where the menu pointed: the description or the members.
-  const loaded = !!notebook && members !== undefined;
-  useEffect(() => {
-    if (!loaded) return;
-    if (focus === "description") descriptionInput.current?.focus();
-    if (focus === "members") {
-      memberSection.current?.scrollIntoView({ block: "nearest" });
-      // Owners start at adding someone; members only read the list.
-      memberSection.current
-        ?.querySelector<HTMLElement>(".add-member select, .add-member input")
-        ?.focus();
-    }
-  }, [loaded]);
-  const isOwner = notebook?.role === "owner";
-  const existing = new Set((members ?? []).map((m) => m.principalId as string));
+  if (members === undefined) return <p className="muted loading">Loading…</p>;
+  if (members === null) return <p>This notebook is not available to you.</p>;
   return (
-    <Modal label={notebook?.name ?? "Notebook"} onClose={onClose}>
+    <>
+      <section className="member-list">
+        <h3>People and agents with access</h3>
+        <ul>
+          {members.map((member) => (
+            <li key={member.principalId}>
+              <span>{memberLabel(member)}</span>
+              {member.role === "owner" || !isOwner ? (
+                <span className="member-role">
+                  {member.role === "owner"
+                    ? "Owner"
+                    : member.role === "edit"
+                      ? "Can edit"
+                      : "Can read"}
+                </span>
+              ) : (
+                <RoleSelect
+                  label={`Access for ${member.name}`}
+                  value={member.role}
+                  disabled={busy}
+                  onChange={(value) =>
+                    void run(() =>
+                      setMember({
+                        notebookId,
+                        principalId: member.principalId,
+                        role: value === "remove" ? null : (value as Role),
+                      }),
+                    )
+                  }
+                />
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
       {isOwner && (
-        <form
-          className="stacked-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void run(() => update({ notebookId, name, description }));
+        <AddMember
+          existing={new Set(members.map((m) => m.principalId as string))}
+          onAdd={(principalId, role) =>
+            run(() => setMember({ notebookId, principalId, role }))
+          }
+          onInvite={async (email, role) => {
+            let token: string | null = null;
+            await run(async () => {
+              const result = await invite({ email, notebookId, role });
+              token = result.kind === "invited" ? result.token : null;
+            });
+            return token;
           }}
-        >
-          <label>
-            Name
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              maxLength={100}
-            />
-          </label>
-          <label>
-            Description{" "}
-            <span className="muted">(also guides agents filing notes)</span>
-            <textarea
-              ref={descriptionInput}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              maxLength={1000}
-            />
-          </label>
-          <button disabled={busy}>Save</button>
-        </form>
+        />
       )}
-      <div ref={memberSection}>
-        <section className="member-list">
-          <h3>People and agents with access</h3>
-          <ul>
-            {(members ?? []).map((member) => (
-              <li key={member.principalId}>
-                <span>{memberLabel(member)}</span>
-                {member.role === "owner" || !isOwner ? (
-                  <span className="member-role">
-                    {member.role === "owner"
-                      ? "Owner"
-                      : member.role === "edit"
-                        ? "Can edit"
-                        : "Can read"}
-                  </span>
-                ) : (
-                  <RoleSelect
-                    label={`Access for ${member.name}`}
-                    value={member.role}
-                    disabled={busy}
-                    onChange={(value) =>
-                      void run(() =>
-                        setMember({
-                          notebookId,
-                          principalId: member.principalId,
-                          role: value === "remove" ? null : (value as Role),
-                        }),
-                      )
-                    }
-                  />
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-        {isOwner && (
-          <AddMember
-            existing={existing}
-            onAdd={(principalId, role) =>
-              run(() => setMember({ notebookId, principalId, role }))
-            }
-            onInvite={async (email, role) => {
-              let token: string | null = null;
-              await run(async () => {
-                const result = await invite({ email, notebookId, role });
-                token = result.kind === "invited" ? result.token : null;
-              });
-              return token;
-            }}
-          />
-        )}
-      </div>
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-    </Modal>
+    </>
   );
 }
 
@@ -748,7 +703,9 @@ function DeleteNotebook({
   };
   return (
     <Modal label={`Delete “${name}”`} onClose={close}>
-      {(me === undefined || all === undefined) && <p>Loading…</p>}
+      {(me === undefined || all === undefined) && (
+        <p className="loading">Loading…</p>
+      )}
       {all && !notebook && !busy && (
         <p>This notebook is no longer available.</p>
       )}
@@ -954,7 +911,7 @@ function AgentsPanel({ notebooks }: { notebooks: CachedNotebook[] }) {
         </p>
         <code className="connector-url">{location.origin}/mcp</code>
       </SettingsSection>
-      {agents === undefined && <p className="muted">Loading…</p>}
+      {agents === undefined && <p className="muted loading">Loading…</p>}
       {agents?.length === 0 && (
         <p className="muted">No agents connected yet.</p>
       )}
@@ -1367,7 +1324,9 @@ function DevicesSection() {
         Signing a device out ends its session at once. It keeps the notes it
         already downloaded and asks to sign in again before it can sync.
       </p>
-      {status === "LoadingFirstPage" && <p className="muted">Loading…</p>}
+      {status === "LoadingFirstPage" && (
+        <p className="muted loading">Loading…</p>
+      )}
       <ul>
         {devices.map((device) => (
           <SettingsRow
@@ -1497,7 +1456,7 @@ function DevicesSection() {
 
 function SecurityPanel({ auth }: { auth: AuthClient }) {
   const me = useQuery(api.account.me, {});
-  if (me === undefined) return <p className="muted">Loading…</p>;
+  if (me === undefined) return <p className="muted loading">Loading…</p>;
   return (
     <>
       {me?.email && <SecuritySection auth={auth} email={me.email} />}
@@ -1527,7 +1486,7 @@ function AccountPanel({ notebooks }: { notebooks: CachedNotebook[] }) {
   useEffect(() => {
     if (me) setName(me.name);
   }, [me?.id]);
-  if (!me) return <p className="muted">Loading…</p>;
+  if (!me) return <p className="muted loading">Loading…</p>;
   return (
     <>
       <SettingsSection label="Account">
@@ -1625,7 +1584,7 @@ export default function Panels({
   noteId,
   notebookId,
   text,
-  focus,
+  row,
   counts,
   onClose,
   onNotebookDeleting,
@@ -1637,7 +1596,8 @@ export default function Panels({
   noteId?: string | undefined;
   notebookId?: string | undefined;
   text?: string | undefined;
-  focus?: "description" | "members" | undefined;
+  /** The note as the list has it. */
+  row?: NoteSummary | undefined;
   /** A notebook's notes on this device, for the deletion dialog. */
   counts?: { notes: number; trashed: number } | undefined;
   onClose?: () => void;
@@ -1654,13 +1614,17 @@ export default function Panels({
         <ShareNote noteId={noteId as Id<"notes">} />
       )}
       {panel === "info" && noteId && (
-        <NoteInfo noteId={noteId as Id<"notes">} text={text} />
+        <NoteInfo
+          noteId={noteId as Id<"notes">}
+          text={text}
+          row={row}
+          notebooks={notebooks}
+        />
       )}
-      {panel === "notebook" && notebookId && (
-        <NotebookPanel
+      {panel === "members" && notebookId && (
+        <NotebookMembers
           notebookId={notebookId as Id<"notebooks">}
-          focus={focus}
-          onClose={close}
+          isOwner={notebooks.find((n) => n.id === notebookId)?.role === "owner"}
         />
       )}
       {panel === "delete-notebook" && notebookId && (

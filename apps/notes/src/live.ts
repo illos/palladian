@@ -463,10 +463,15 @@ export class LiveController {
     this.pump(accountId);
   }
 
-  /** Cache current note text in the background, a few at a time. */
+  /**
+   * Cache current note text in the background, a few at a time. The last edited
+   * comes first: it is at the top of the list on a device that just signed in.
+   */
   private pump(accountId: string) {
-    while (this.fetching < 3 && this.fetchQueue.size) {
-      const [noteId, updatedAt] = this.fetchQueue.entries().next().value!;
+    while (this.fetching < 6 && this.fetchQueue.size) {
+      const [noteId, updatedAt] = [...this.fetchQueue].reduce((a, b) =>
+        b[1] > a[1] ? b : a,
+      );
       this.fetchQueue.delete(noteId);
       this.fetching++;
       void this.client

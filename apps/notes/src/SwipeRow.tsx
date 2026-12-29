@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Icon } from "./Icons";
+import { menuAt, type MenuAnchor } from "./menu-anchor";
 import { actionLabels, type ActionId, type SwipeLayout } from "./note-actions";
 
 /**
@@ -66,7 +67,7 @@ export function SwipeRow({
   /** Left out where a hold lifts the row to reorder it (row-drag.ts). */
   onLongPress?: (() => void) | undefined;
   /** A mouse right-click: the row menu at the pointer. */
-  onMenu: (anchor: { x: number; y: number }) => void;
+  onMenu: (anchor: MenuAnchor) => void;
   children: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -248,10 +249,8 @@ export function SwipeRow({
           // A touch long press opens the action sheet (onLongPress) instead.
           if (lastPointer.current === "mouse")
             onMenu({ x: event.clientX, y: event.clientY });
-          else if (lastPointer.current === "keyboard") {
-            const box = (event.target as Element).getBoundingClientRect();
-            onMenu({ x: box.left, y: box.bottom });
-          }
+          else if (lastPointer.current === "keyboard")
+            onMenu(menuAt(event.target as Element));
         }}
         onPointerDown={(event) => {
           if (leaving.current) return;

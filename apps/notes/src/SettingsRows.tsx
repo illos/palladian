@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 /** The rows every Settings tab is made of, as in Deltos. */
 
@@ -111,10 +111,25 @@ export function SettingsSwitch({
 }
 
 /** A choice: the row shows what is chosen, and pressing it opens the list. */
+/**
+ * A choice shows as it was made while the server saves it, and goes back if it
+ * was refused. `busy` is set by the change itself.
+ */
+export function useChosen<T>(value: T, busy: boolean) {
+  const [chosen, setChosen] = useState<{ value: T } | null>(null);
+  useEffect(() => {
+    if (!busy) setChosen(null);
+  }, [busy, chosen]);
+  return [
+    busy && chosen ? chosen.value : value,
+    (next: T) => setChosen({ value: next }),
+  ] as const;
+}
+
 export function SettingsSelect({
   label,
   name = label,
-  value,
+  value: saved,
   options,
   disabled,
   onChange,
@@ -127,6 +142,7 @@ export function SettingsSelect({
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
+  const [value, choose] = useChosen(saved, disabled);
   const chosen = options.find((option) => option.value === value);
   return (
     <div className="settings-row settings-select">
@@ -139,7 +155,10 @@ export function SettingsSelect({
         aria-label={name}
         value={chosen ? value : ""}
         disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => {
+          choose(event.target.value);
+          onChange(event.target.value);
+        }}
       >
         {!chosen && (
           <option value="" disabled>

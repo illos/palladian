@@ -82,15 +82,15 @@ export async function createNotebook(
   }
 }
 
-export async function renameNotebook(
+export async function updateNotebook(
   client: ConvexReactClient,
   notebookId: string,
-  name: string,
+  change: { name: string } | { description: string },
 ) {
   try {
     await client.mutation(api.notebooks.update, {
       notebookId: notebookId as Id<"notebooks">,
-      name,
+      ...change,
     });
   } catch (error) {
     throw transportError(error);
@@ -99,15 +99,16 @@ export async function renameNotebook(
 
 /**
  * File a note in another of the person's notebooks. When people would lose
- * access to it, `agreed` is asked first, with their names. Resolves to whether
- * it moved.
+ * access to it, `agreed` is asked first, with their names. `show` puts the note
+ * in its new place and then sends the move.
  */
 export async function moveNote(
   client: ConvexReactClient,
   noteId: string,
   notebookId: string,
   agreed: (losing: string[]) => Promise<boolean>,
-): Promise<boolean> {
+  show: (send: () => Promise<unknown>) => Promise<unknown>,
+): Promise<void> {
   const move = {
     noteId: noteId as Id<"notes">,
     notebookId: notebookId as Id<"notebooks">,
@@ -115,9 +116,8 @@ export async function moveNote(
   try {
     const losing = await client.query(api.lifecycle.movePreview, move);
     if (losing.length && !(await agreed(losing.map((person) => person.name))))
-      return false;
-    await client.mutation(api.lifecycle.move, move);
-    return true;
+      return;
+    await show(() => client.mutation(api.lifecycle.move, move));
   } catch (error) {
     throw transportError(error);
   }
