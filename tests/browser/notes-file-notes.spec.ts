@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { crc32, deflateSync } from "node:zlib";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { formatSize } from "../../apps/notes/src/file-notes";
+import { openInsert } from "./support";
 
 /**
  * File notes and the PDF reader (plan 08, B4).
@@ -822,6 +823,7 @@ test("R5-2: an earlier admission that answers after a Retry landed is released",
   await api(page).delay(2_000);
   await editor.getByText("First line.", { exact: true }).click();
   await editor.press("End");
+  await openInsert(page);
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Add file" }).first().click();
   await (

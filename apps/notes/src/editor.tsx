@@ -113,7 +113,7 @@ type Tool = {
   /** The Link tool opens the link form rather than running its command. */
   opensLinkForm?: boolean;
 };
-type ToolGroup = "Style" | "Format" | "Lists";
+type ToolGroup = "Style" | "Format" | "Lists" | "Insert";
 
 // Geometry from the read-only Deltos icon reference; only supported editor tools.
 function EditorGlyph({
@@ -130,7 +130,8 @@ function EditorGlyph({
     | "quote"
     | "checklist"
     | "link"
-    | "divider";
+    | "divider"
+    | "plus";
 }) {
   const numberedStyle = {
     fontSize: "7px",
@@ -149,7 +150,8 @@ function EditorGlyph({
         name === "undo" ||
         name === "redo" ||
         name === "code" ||
-        name === "divider"
+        name === "divider" ||
+        name === "plus"
           ? 1.7
           : 1.6
       }
@@ -179,6 +181,11 @@ function EditorGlyph({
         </>
       ) : name === "divider" ? (
         <line x1="4" y1="12" x2="20" y2="12" />
+      ) : name === "plus" ? (
+        <>
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </>
       ) : name === "checklist" ? (
         <>
           <path d="M3.5 6.5l1.6 1.6L8 5" />
@@ -330,6 +337,13 @@ const toolGroups: Record<ToolGroup, Tool[]> = {
       command: inlineCode,
       active: (state) => markActive(state, "code"),
     },
+  ],
+  Lists: [
+    listTool("Bulleted list", "bullet", <EditorGlyph name="bullet-list" />),
+    listTool("Numbered list", "ordered", <EditorGlyph name="numbered-list" />),
+    listTool("Checklist", "checklist", <EditorGlyph name="checklist" />),
+  ],
+  Insert: [
     {
       label: "Link",
       glyph: <EditorGlyph name="link" />,
@@ -337,11 +351,6 @@ const toolGroups: Record<ToolGroup, Tool[]> = {
       active: (state) => markActive(state, "link"),
       opensLinkForm: true,
     },
-  ],
-  Lists: [
-    listTool("Bulleted list", "bullet", <EditorGlyph name="bullet-list" />),
-    listTool("Numbered list", "ordered", <EditorGlyph name="numbered-list" />),
-    listTool("Checklist", "checklist", <EditorGlyph name="checklist" />),
     {
       label: "Quote",
       glyph: <EditorGlyph name="quote" />,
@@ -1082,6 +1091,18 @@ export function NoteEditor({
       return undefined;
     }
   };
+  /** The palette opens upward when the line is near the window's bottom. */
+  const slashAt = (pos: number): CSSProperties | undefined => {
+    const style = anchorAt(pos);
+    const coords = style && view.current?.coordsAtPos(pos);
+    const box = surface.current?.getBoundingClientRect();
+    if (!coords || !box || innerHeight - coords.bottom >= 200) return style;
+    return {
+      ...style,
+      top: "auto",
+      bottom: Math.round(box.bottom - coords.top + 4),
+    };
+  };
   const closeLinkUi = (editor: EditorView) =>
     editor.dispatch(editor.state.tr.setMeta(linkUiKey, null));
   const linkState = toolbarState ? linkUiKey.getState(toolbarState) : null;
@@ -1180,7 +1201,10 @@ export function NoteEditor({
       >
         {(Object.keys(toolGroups) as ToolGroup[]).map((group) => (
           <div
-            className="editor-tool-group"
+            className={
+              // Deltos draws lists and inserts as one run.
+              "editor-tool-group" + (group === "Insert" ? " joined" : "")
+            }
             key={group}
             role="group"
             aria-label={group}
@@ -1189,7 +1213,7 @@ export function NoteEditor({
           </div>
         ))}
         {canAttach && (
-          <div className="editor-tool-group" role="group" aria-label="Insert">
+          <div className="editor-tool-group" role="group" aria-label="Files">
             {addFileButton}
           </div>
         )}
@@ -1336,7 +1360,7 @@ export function NoteEditor({
             className="slash-palette"
             role="listbox"
             aria-label="Insert"
-            style={anchorAt(slash.from)}
+            style={slashAt(slash.from)}
           >
             {choices.map((action, index) => (
               <button
@@ -1351,6 +1375,11 @@ export function NoteEditor({
                   view.current && runSlash(view.current, action, openLinkForm)
                 }
               >
+                {action.icon && (
+                  <span className="slash-icon" aria-hidden="true">
+                    <EditorGlyph name={action.icon} />
+                  </span>
+                )}
                 {action.label}
               </button>
             ))}
@@ -1370,6 +1399,7 @@ export function NoteEditor({
             aria-label={mobileGroup}
           >
             {toolGroups[mobileGroup].map(renderTool)}
+            {mobileGroup === "Insert" && canAttach && addFileButton}
           </div>
         )}
         <div className="mobile-tool-groups">
@@ -1391,12 +1421,14 @@ export function NoteEditor({
               ) : group === "Format" ? (
                 boldGlyph
               ) : (
-                <EditorGlyph name="bullet-list" size={22} />
+                <EditorGlyph
+                  name={group === "Lists" ? "bullet-list" : "plus"}
+                  size={22}
+                />
               )}
               <span className="mobile-tool-label">{group}</span>
             </button>
           ))}
-          {canAttach && addFileButton}
           <div
             className="editor-history"
             role="group"

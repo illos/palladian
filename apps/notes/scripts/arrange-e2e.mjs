@@ -92,8 +92,10 @@ async function fingers(page) {
       touchPoints: type === "touchEnd" ? [] : [{ x, y }],
     });
   return {
-    async drag(x, y, dx, dy) {
+    /** `hold`: wait first, so a row lifts instead of swiping. */
+    async drag(x, y, dx, dy, hold = 0) {
       await send("touchStart", x, y);
+      if (hold) await page.waitForTimeout(hold);
       for (let i = 1; i <= 15; i++) {
         await send("touchMove", x + (dx * i) / 15, y + (dy * i) / 15);
         await page.waitForTimeout(20);
@@ -245,9 +247,10 @@ try {
   await expectSort(page, "Last modified");
   await chooseSort(page, /^Custom/);
   await expectOrder(page, ["Charlie", "Bravo", "Alpha", "Delta"]);
+  /** The keyboard's way; a pointer drags the row itself. */
   const handle = (name) =>
     page.getByRole("button", { name: `Reorder ${name}` });
-  await handle("Alpha").hover();
+  await row("Alpha").hover();
   await page.mouse.down();
   const target = await page
     .getByRole("button", { name: /^Bravo\b/ })
@@ -256,7 +259,7 @@ try {
   await page.mouse.move(target.x + 20, target.y + 4, { steps: 12 });
   await page.mouse.up();
   await expectOrder(page, ["Charlie", "Alpha", "Bravo", "Delta"]);
-  step("custom order: dragging a note by its handle puts it in place");
+  step("custom order: dragging a note puts it in place");
 
   await handle("Delta").focus();
   await page.keyboard.press("ArrowUp");
@@ -280,17 +283,17 @@ try {
   await phone.getByRole("button", { name: "Open navigation" }).first().click();
   await phone.getByRole("button", { name: "Notes", exact: true }).click();
   await expectOrder(phone, ["Charlie", "Alpha", "Delta", "Bravo"]);
-  const grip = await center(
-    phone.getByRole("button", { name: "Reorder Bravo" }),
+  const bravo = await center(
+    phone.getByRole("button", { name: /^Bravo\b/ }).first(),
   );
   const top = await center(
     phone.getByRole("button", { name: /^Charlie\b/ }).first(),
   );
   // Pinned Charlie stays on top; dropping above Alpha puts Bravo second.
-  await touch.drag(grip.x, grip.y, 0, top.y - grip.y + 10);
+  await touch.drag(bravo.x, bravo.y, 0, top.y - bravo.y + 80, 400);
   await expectOrder(phone, ["Charlie", "Bravo", "Alpha", "Delta"]);
   await expectOrder(page, ["Charlie", "Bravo", "Alpha", "Delta"]);
-  step("on the phone, a touch drag on the handle reorders, seen on both");
+  step("on the phone, holding a row and dragging it reorders, seen on both");
 
   // A notebook longer than the first rendered rows still reorders (review F8).
   const big = await convex(page, "mutation", "notebooks:create", {
@@ -310,7 +313,7 @@ try {
   await expect
     .poll(async () => (await titles(page)).slice(0, 3), { timeout: 20_000 })
     .toEqual(["Item 62", "Item 61", "Item 60"]);
-  await handle("Item 62").hover();
+  await row("Item 62").hover();
   await page.mouse.down();
   const third = await page
     .getByRole("button", { name: /^Item 60\b/ })

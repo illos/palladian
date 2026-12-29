@@ -56,7 +56,8 @@ import {
   type ListOrder,
   type PendingEdit,
 } from "./arrange";
-import { dropIndex, placement } from "./reorder";
+import { placement } from "./reorder";
+import { useRowDrag } from "./row-drag";
 import {
   DraftTargets,
   draftNotebookLost,
@@ -349,7 +350,6 @@ export function App({
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const noteList = useRef<HTMLDivElement>(null);
   /** Where a dragged note would land, as a line in the list (custom order). */
-  const [reorderLine, setReorderLine] = useState<number | null>(null);
   const { toasts, show: toast, dismiss: dismissToast } = useToasts();
   const navSheet = useNavSheet();
   const search = useRef<HTMLInputElement>(null);
@@ -1165,89 +1165,6 @@ export function App({
       failed(failure);
     }
   }
-  // A drag outlives the render it started in; it drops with the latest list.
-  const reorderRef = useRef(reorder);
-  reorderRef.current = reorder;
-
-  /** Drag a note by its handle to a new place (mouse, pen or touch). */
-  function startDrag(
-    event: React.PointerEvent<HTMLElement>,
-    noteId: string,
-    notebookId: string,
-  ) {
-    const list = noteList.current;
-    const handle = event.currentTarget;
-    const moved = handle.closest<HTMLElement>(".note-row-wrap");
-    if (!list || !moved || event.button !== 0) return;
-    // The rows on screen; a long list renders its first rows only.
-    const others = [
-      ...list.querySelectorAll<HTMLElement>(".note-row-wrap[data-reorder]"),
-    ].filter((element) => element !== moved);
-    const shownIds = others.map((element) => element.dataset.noteId ?? "");
-    // Every other note that can move, rendered or not, in list order.
-    const allIds = reorderable
-      .filter((row) => row.id !== noteId)
-      .map((row) => row.id);
-    if (shownIds.some((id) => !allIds.includes(id))) return;
-    // The account and session the drag began in; a drop elsewhere does nothing.
-    const ticket = sessionTicket();
-    event.preventDefault();
-    const pointer = event.pointerId;
-    handle.setPointerCapture(pointer);
-    /** The note a drop at `index` among the rendered rows lands before. */
-    const beforeAt = (index: number) => {
-      if (index < shownIds.length) return shownIds[index]!;
-      const last = shownIds.at(-1);
-      return last === undefined
-        ? (allIds[0] ?? null)
-        : (allIds[allIds.indexOf(last) + 1] ?? null);
-    };
-    const middles = others.map((el) => el.offsetTop + el.offsetHeight / 2);
-    const contentY = (clientY: number) =>
-      clientY - list.getBoundingClientRect().top + list.scrollTop;
-    const start = contentY(event.clientY);
-    const from = others.filter((el) => el.offsetTop < moved.offsetTop).length;
-    let index = from;
-    moved.classList.add("reordering");
-    const move = (e: PointerEvent) => {
-      if (e.pointerId !== pointer) return;
-      const box = list.getBoundingClientRect();
-      // Scroll while dragging near the top or bottom edge.
-      if (e.clientY < box.top + 40) list.scrollTop -= 12;
-      else if (e.clientY > box.bottom - 40) list.scrollTop += 12;
-      const y = contentY(e.clientY);
-      moved.style.transform = `translateY(${y - start}px)`;
-      index = dropIndex(middles, y);
-      setReorderLine(
-        index < others.length
-          ? others[index]!.offsetTop
-          : (others.at(-1)?.offsetTop ?? 0) +
-              (others.at(-1)?.offsetHeight ?? 0),
-      );
-    };
-    // Listen on the window: if a sync update re-renders the handle mid-drag,
-    // it loses the pointer capture, but the release still ends the drag.
-    const finish = (commit: boolean) => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", cancel);
-      moved.classList.remove("reordering");
-      moved.style.transform = "";
-      setReorderLine(null);
-      if (commit && index !== from && ticket())
-        void reorderRef.current(notebookId, noteId, beforeAt(index), ticket);
-    };
-    const up = (e: PointerEvent) => {
-      if (e.pointerId === pointer) finish(true);
-    };
-    const cancel = (e: PointerEvent) => {
-      if (e.pointerId === pointer) finish(false);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", cancel);
-  }
-
   function targetOf(note: {
     accountId: string;
     id: string;
@@ -1567,6 +1484,22 @@ export function App({
         (row) => !pinnedIds.has(row.id) && !targetOf(row).local,
       )
     : [];
+  useEffect(() => {
+    // Ready before the first drop, so the row does not wait for it.
+    if (canReorder) void import("./note-tools");
+  }, [canReorder]);
+  useRowDrag(noteList, canReorder, {
+    order: reorderable.map((row) => row.id),
+    ticket: sessionTicket,
+    onDrop: async (noteId, beforeId, ticket) => {
+      if (section.kind === "notebook")
+        await reorder(section.id, noteId, beforeId, ticket);
+    },
+    onHold: (noteId) => {
+      const row = reorderable.find((r) => r.id === noteId);
+      if (row) openMenu(targetOf(row), "row", null);
+    },
+  });
   const shownIds = new Set(visibleRows.map((r) => r.id));
   const extraHits =
     permitted &&
@@ -2799,15 +2732,19 @@ export function App({
                 section.kind === "all" && row.notebookId && !row.trashed
                   ? notebooks.find((n) => n.id === row.notebookId)
                   : undefined;
+              /** Lifted by a hold or a drag, to reorder. */
+              const movable = reorderable.some((r) => r.id === row.id);
               const draggable =
-                !phone && liveReady && row.role === "owner" && !row.trashed;
+                !phone &&
+                !movable &&
+                liveReady &&
+                row.role === "owner" &&
+                !row.trashed;
               return (
                 <div
                   className="note-row-wrap"
                   key={row.id}
-                  data-reorder={
-                    reorderable.some((r) => r.id === row.id) ? "" : undefined
-                  }
+                  data-reorder={movable ? "" : undefined}
                   data-note-id={row.id}
                 >
                   <SwipeRow
@@ -2819,7 +2756,9 @@ export function App({
                       )
                     }
                     onAction={(action) => runAction(action, target)}
-                    onLongPress={() => openMenu(target, "row", null)}
+                    onLongPress={
+                      movable ? undefined : () => openMenu(target, "row", null)
+                    }
                     onMenu={(anchor) => openMenu(target, "row", anchor)}
                   >
                     <button
@@ -2910,47 +2849,39 @@ export function App({
                       <Icon name="more" size={18} />
                     </button>
                   )}
-                  {canReorder &&
-                    section.kind === "notebook" &&
-                    reorderable.some((r) => r.id === row.id) && (
-                      <button
-                        type="button"
-                        className="reorder-handle"
-                        aria-label={`Reorder ${row.title || "Untitled"}`}
-                        title="Drag to reorder; arrow keys move it"
-                        onPointerDown={(event) =>
-                          startDrag(event, row.id, section.id)
-                        }
-                        onKeyDown={(event) => {
-                          if (
-                            event.key !== "ArrowUp" &&
-                            event.key !== "ArrowDown"
-                          )
-                            return;
-                          event.preventDefault();
-                          const at = reorderable.findIndex(
-                            (r) => r.id === row.id,
-                          );
-                          // Up: before the note above. Down: before the one
-                          // after the note below, or last.
-                          const to = event.key === "ArrowUp" ? at - 1 : at + 2;
-                          if (to < 0 || to > reorderable.length) return;
-                          void reorder(
-                            section.id,
-                            row.id,
-                            reorderable[to]?.id ?? null,
-                          );
-                        }}
-                      >
-                        <Icon name="grip" size={18} />
-                      </button>
-                    )}
+                  {movable && section.kind === "notebook" && (
+                    <button
+                      type="button"
+                      className="reorder-handle"
+                      aria-label={`Reorder ${row.title || "Untitled"}`}
+                      title="The arrow keys move it"
+                      onKeyDown={(event) => {
+                        if (
+                          event.key !== "ArrowUp" &&
+                          event.key !== "ArrowDown"
+                        )
+                          return;
+                        event.preventDefault();
+                        const at = reorderable.findIndex(
+                          (r) => r.id === row.id,
+                        );
+                        // Up: before the note above. Down: before the one
+                        // after the note below, or last.
+                        const to = event.key === "ArrowUp" ? at - 1 : at + 2;
+                        if (to < 0 || to > reorderable.length) return;
+                        void reorder(
+                          section.id,
+                          row.id,
+                          reorderable[to]?.id ?? null,
+                        );
+                      }}
+                    >
+                      <Icon name="grip" size={18} />
+                    </button>
+                  )}
                 </div>
               );
             })}
-            {reorderLine !== null && (
-              <div className="reorder-line" style={{ top: reorderLine }} />
-            )}
             {rowLimit < visibleRows.length && (
               <button
                 className="show-more"
