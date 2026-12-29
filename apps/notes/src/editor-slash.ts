@@ -18,13 +18,33 @@ const { heading, paragraph, code_block } = notesSchema.nodes;
 
 export type SlashAction = {
   label: string;
+  icon?:
+    | "quote"
+    | "divider"
+    | "bullet-list"
+    | "numbered-list"
+    | "checklist"
+    | "link";
   keywords: readonly string[];
   /** "link" opens the link form instead of running a command. */
   command: Command | "link";
 };
 
-/** Blocks the schema already has (plan 08, A3). Files join with Track B. */
+/** Blocks the schema already has, in Deltos's order: insert, style, lists. */
 export const slashActions: readonly SlashAction[] = [
+  {
+    label: "Quote",
+    icon: "quote",
+    keywords: ["blockquote"],
+    command: (state, dispatch, view) =>
+      quoteActive(state) || toggleQuote(state, dispatch, view),
+  },
+  {
+    label: "Divider",
+    icon: "divider",
+    keywords: ["hr", "rule", "line", "separator"],
+    command: insertDivider,
+  },
   {
     label: "Title",
     keywords: ["h1", "heading 1"],
@@ -46,37 +66,34 @@ export const slashActions: readonly SlashAction[] = [
     command: setBlock(paragraph!),
   },
   {
-    label: "Bullet list",
-    keywords: ["ul", "unordered", "bulleted"],
-    command: startList("bullet"),
-  },
-  {
-    label: "Numbered list",
-    keywords: ["ol", "ordered"],
-    command: startList("ordered"),
-  },
-  {
-    label: "Checklist",
-    keywords: ["todo", "task", "checkbox"],
-    command: startList("checklist"),
-  },
-  {
-    label: "Quote",
-    keywords: ["blockquote"],
-    command: (state, dispatch, view) =>
-      quoteActive(state) || toggleQuote(state, dispatch, view),
-  },
-  {
     label: "Code",
     keywords: ["mono", "pre", "code block"],
     command: setBlock(code_block!),
   },
   {
-    label: "Divider",
-    keywords: ["hr", "rule", "line", "separator"],
-    command: insertDivider,
+    label: "Bullet list",
+    icon: "bullet-list",
+    keywords: ["ul", "unordered", "bulleted"],
+    command: startList("bullet"),
   },
-  { label: "Link", keywords: ["url", "address", "web"], command: "link" },
+  {
+    label: "Numbered list",
+    icon: "numbered-list",
+    keywords: ["ol", "ordered"],
+    command: startList("ordered"),
+  },
+  {
+    label: "Checklist",
+    icon: "checklist",
+    keywords: ["todo", "task", "checkbox"],
+    command: startList("checklist"),
+  },
+  {
+    label: "Link",
+    icon: "link",
+    keywords: ["url", "address", "web"],
+    command: "link",
+  },
 ];
 
 /** The open palette: where its `/` is, what follows it, and the highlighted entry. */

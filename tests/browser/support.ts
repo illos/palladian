@@ -25,3 +25,17 @@ export async function settled(element: Locator) {
     Promise.all(node.getAnimations().map((animation) => animation.finished)),
   );
 }
+
+/** Phones keep Link, Quote, Divider and + File behind the bar's "+". */
+export async function openInsert(page: Page) {
+  const toggle = page.getByRole("button", {
+    name: "Insert tools",
+    exact: true,
+  });
+  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  if (
+    (await toggle.isVisible()) &&
+    (await toggle.getAttribute("aria-expanded")) !== "true"
+  )
+    await toggle.click();
+}

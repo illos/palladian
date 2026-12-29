@@ -23,6 +23,7 @@ describe("notebook actions", () => {
     expect(notebookActions(notebook(), true, true)).toEqual([
       "new",
       "rename",
+      "describe",
       "sharing",
       "default",
       "delete",
@@ -34,6 +35,7 @@ describe("notebook actions", () => {
     expect(notebookActions(notebook({ isDefault: true }), true, true)).toEqual([
       "new",
       "rename",
+      "describe",
       "sharing",
       "delete",
     ]);
@@ -48,7 +50,13 @@ describe("notebook actions", () => {
       "members",
     ]);
     for (const role of ["edit", "read"] as const)
-      for (const id of ["rename", "sharing", "default", "delete"] as const)
+      for (const id of [
+        "rename",
+        "describe",
+        "sharing",
+        "default",
+        "delete",
+      ] as const)
         expect(notebookActions(notebook({ role }), true, true)).not.toContain(
           id,
         );
@@ -58,6 +66,7 @@ describe("notebook actions", () => {
     expect(notebookActions(notebook(), true)).toEqual([
       "new",
       "rename",
+      "describe",
       "sharing",
       "default",
     ]);

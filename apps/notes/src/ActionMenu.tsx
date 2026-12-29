@@ -9,6 +9,12 @@ export interface MenuItem<Id extends string> {
   label: string;
   icon: IconName;
   danger?: boolean;
+  /** Edited where it stands instead of picked. */
+  field?: {
+    value: string;
+    /** Resolves to whether it was saved. */
+    onSave: (value: string) => Promise<boolean>;
+  };
 }
 
 /** A setting in a menu: a row with its value that opens in place. */
@@ -49,23 +55,35 @@ export function MenuRows<Id extends string>({
   onPick: (action: Id) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [editing, setEditing] = useState<Id | null>(null);
   return (
     <div className="menu-rows">
       {title && <p className="menu-title">{title}</p>}
       {items.length > 0 && (
         <div role="menu">
-          {items.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="menuitem"
-              className={item.danger ? "menu-row danger-text" : "menu-row"}
-              onClick={() => onPick(item.id)}
-            >
-              {icons && <Icon name={item.icon} size={18} />}
-              <span className="menu-label">{item.label}</span>
-            </button>
-          ))}
+          {items.map((item) =>
+            item.field && editing === item.id ? (
+              <MenuField
+                key={item.id}
+                label={item.label}
+                {...item.field}
+                onDone={() => setEditing(null)}
+              />
+            ) : (
+              <button
+                key={item.id}
+                type="button"
+                role="menuitem"
+                className={item.danger ? "menu-row danger-text" : "menu-row"}
+                onClick={() =>
+                  item.field ? setEditing(item.id) : onPick(item.id)
+                }
+              >
+                {icons && <Icon name={item.icon} size={18} />}
+                <span className="menu-label">{item.label}</span>
+              </button>
+            ),
+          )}
         </div>
       )}
       {choice && (
@@ -114,6 +132,51 @@ export function MenuRows<Id extends string>({
         </>
       )}
     </div>
+  );
+}
+
+function MenuField({
+  label,
+  value,
+  onSave,
+  onDone,
+}: {
+  label: string;
+  value: string;
+  onSave: (value: string) => Promise<boolean>;
+  onDone: () => void;
+}) {
+  const [text, setText] = useState(value);
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="menu-field"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const next = text.trim();
+        if (!next || busy) return;
+        if (next === value) return onDone();
+        setBusy(true);
+        void onSave(next)
+          .then((saved) => saved && onDone())
+          .finally(() => setBusy(false));
+      }}
+    >
+      <input
+        aria-label={label}
+        autoFocus
+        value={text}
+        maxLength={100}
+        onFocus={(event) => event.currentTarget.select()}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <button type="submit" className="primary" disabled={busy}>
+        Save
+      </button>
+      <button type="button" onClick={onDone}>
+        Cancel
+      </button>
+    </form>
   );
 }
 

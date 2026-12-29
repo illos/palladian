@@ -3,13 +3,13 @@ import { isLocalNoteId } from "./note-actions";
 
 /**
  * What can be done to a notebook from its menu (plan 08, A5): right-click or
- * the hover "…" on a sidebar notebook, a long press in the phone navigation,
- * and the "…" in a notebook's list header. One set of rules for all of them,
+ * the "…" beside the open notebook in the sidebar, a long press in the phone
+ * navigation, and the "…" in the phone's top bar. One set of rules for all of them,
  * by the person's role and the connection.
  */
 
 export type NotebookActionId =
-  "new" | "rename" | "sharing" | "members" | "default" | "delete";
+  "new" | "rename" | "describe" | "sharing" | "members" | "default" | "delete";
 
 export interface NotebookTarget {
   id: string;
@@ -20,7 +20,8 @@ export interface NotebookTarget {
 
 export const notebookActionLabels: Record<NotebookActionId, string> = {
   new: "New note here",
-  rename: "Name and description…",
+  rename: "Rename",
+  describe: "Description…",
   sharing: "Sharing and members…",
   members: "Members…",
   default: "Set as default",
@@ -34,6 +35,7 @@ export const notebookActionLabels: Record<NotebookActionId, string> = {
 const needsServer: Record<NotebookActionId, boolean> = {
   new: false,
   rename: true,
+  describe: true,
   sharing: true,
   members: true,
   default: true,
@@ -57,7 +59,9 @@ export function notebookActions(
   const edit = owner || target.role === "edit";
   const all: NotebookActionId[] = [
     ...(edit ? (["new"] as const) : []),
-    ...(owner ? (["rename", "sharing"] as const) : (["members"] as const)),
+    ...(owner
+      ? (["rename", "describe", "sharing"] as const)
+      : (["members"] as const)),
     ...(owner && !target.isDefault ? (["default"] as const) : []),
     ...(owner && deleteEnabled ? (["delete"] as const) : []),
   ];

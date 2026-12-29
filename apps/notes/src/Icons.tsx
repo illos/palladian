@@ -50,6 +50,14 @@ const paths: Record<string, ReactNode> = {
       <path d="M16 8h5M18.5 5.5v5" />
     </>
   ),
+  expand: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
+  collapse: <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />,
+  popout: (
+    <>
+      <path d="M14 4h6v6M20 4l-8 8" />
+      <path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5" />
+    </>
+  ),
   /** A chain link: sharing a note. */
   link: (
     <>

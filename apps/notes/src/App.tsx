@@ -2,6 +2,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -33,7 +34,10 @@ import {
   type MenuItem,
 } from "./ActionMenu";
 import { Highlight } from "./Highlight";
+import { ListResize, useListWidth } from "./ListResize";
 import { Navigation, type NavCurrent } from "./Navigation";
+import { NotebookPicker } from "./NotebookPicker";
+import { NotePage, PageHeader } from "./NotePage";
 import { NavHandle, NavSheet, useNavSheet } from "./NavSheet";
 import { PhoneBottomBar, PhoneTopBar } from "./PhoneBars";
 import { Sheet } from "./Sheet";
@@ -52,7 +56,8 @@ import {
   type ListOrder,
   type PendingEdit,
 } from "./arrange";
-import { dropIndex, placement } from "./reorder";
+import { placement } from "./reorder";
+import { useRowDrag } from "./row-drag";
 import {
   DraftTargets,
   draftNotebookLost,
@@ -117,18 +122,26 @@ interface OpenNote extends NoteBody {
 }
 type Section =
   { kind: "all" } | { kind: "notebook"; id: string } | { kind: "trash" };
+/** Something about a note, shown in the note's place. */
+type Page = { noteId: string; title: string } & (
+  | { kind: "share" }
+  | { kind: "info"; text?: string }
+  | { kind: "history"; source: Menu["source"] }
+);
 type Dialog =
-  | { kind: "share"; noteId: string }
-  | { kind: "move"; noteId: string; notebookId?: string }
-  | { kind: "info"; noteId: string; text?: string }
   | {
       kind: "notebook";
-      notebookId: string | null;
-      focus?: "name" | "members";
+      notebookId: string;
+      focus?: "description" | "members";
     }
-  | { kind: "history"; noteId: string; title: string; source: Menu["source"] }
   | { kind: "delete-notebook"; notebookId: string; name: string }
   | null;
+/** A note waiting for the notebook it moves to. */
+interface Moving {
+  noteId: string;
+  notebookId?: string | undefined;
+  anchor: { x: number; y: number } | null;
+}
 /** A note's actions menu: the long-press sheet, row menu or "…" menu. */
 interface Menu {
   target: NoteTarget;
@@ -150,6 +163,7 @@ interface NotebookMenu {
 const notebookIcons: Record<NotebookActionId, MenuItem<string>["icon"]> = {
   new: "compose",
   rename: "edit",
+  describe: "notes",
   sharing: "share",
   members: "user",
   default: "star",
@@ -182,6 +196,8 @@ const toolbarLabels: Partial<Record<ActionId, string>> = {
   trash: "Move note to Trash",
   delete: "Delete forever",
 };
+
+const pageTitles = { info: "Info", share: "Share", history: "History" };
 
 const sortOptions: { id: ListOrder; label: string }[] = [
   { id: "edited", label: "Last modified" },
@@ -297,6 +313,16 @@ export function App({
   const shownTab = settingsTab ?? (phone ? null : "account");
   const [section, setSection] = useState<Section>({ kind: "all" });
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [page, setPage] = useState<Page | null>(null);
+  const [moving, setMoving] = useState<Moving | null>(null);
+  const [listWidth, setListWidth] = useListWidth();
+  /** The note alone, without the lists: Full screen, and a popped-out window. */
+  const [full, setFull] = useState(() =>
+    new URLSearchParams(location.search).has("full"),
+  );
+  const noteSurface = useRef<HTMLElement>(null);
+  /** How far the note was scrolled when a page took its place. */
+  const noteScroll = useRef(0);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [notebookMenu, setNotebookMenu] = useState<NotebookMenu | null>(null);
   /** A notebook whose "New note here" waits for its list to show. */
@@ -324,7 +350,6 @@ export function App({
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const noteList = useRef<HTMLDivElement>(null);
   /** Where a dragged note would land, as a line in the list (custom order). */
-  const [reorderLine, setReorderLine] = useState<number | null>(null);
   const { toasts, show: toast, dismiss: dismissToast } = useToasts();
   const navSheet = useNavSheet();
   const search = useRef<HTMLInputElement>(null);
@@ -601,6 +626,13 @@ export function App({
     return () => live.setOpen(id, false);
   }, [live, currentOpen?.id]);
 
+  // Full screen ends with the note it was for.
+  const hadOpen = useRef(false);
+  useEffect(() => {
+    if (!currentOpen && hadOpen.current) setFull(false);
+    hadOpen.current = !!currentOpen;
+  }, [!!currentOpen]);
+
   // Read-only notes follow the accepted document.
   useEffect(() => {
     if (!liveReady || currentOpen?.kind !== "reader") return;
@@ -776,8 +808,27 @@ export function App({
     }
   }
 
+  function showFull(on: boolean) {
+    const address = new URL(location.href);
+    if (on) address.searchParams.set("full", "");
+    else address.searchParams.delete("full");
+    history.replaceState(history.state, "", address);
+    setFull(on);
+  }
+
+  function openPage(next: Page) {
+    if (!page) noteScroll.current = noteSurface.current?.scrollTop ?? 0;
+    setPage(next);
+  }
+  /** Something else takes the page's place. */
+  function leavePage() {
+    noteScroll.current = 0;
+    setPage(null);
+  }
+
   async function selectNote(row: NoteSummary) {
     setView("notes");
+    leavePage();
     if (currentOpen?.id === row.id) return;
     const request = ++openRequest.current;
     pendingOpen.current = row.id;
@@ -851,6 +902,7 @@ export function App({
     if (!accountId || !permitted) return;
     openRequest.current++;
     setView("notes");
+    leavePage();
     if (liveReady) {
       const { emptyDoc } = await import("@palladian/notes-core/document");
       const id = "local-" + randomId();
@@ -1113,89 +1165,6 @@ export function App({
       failed(failure);
     }
   }
-  // A drag outlives the render it started in; it drops with the latest list.
-  const reorderRef = useRef(reorder);
-  reorderRef.current = reorder;
-
-  /** Drag a note by its handle to a new place (mouse, pen or touch). */
-  function startDrag(
-    event: React.PointerEvent<HTMLElement>,
-    noteId: string,
-    notebookId: string,
-  ) {
-    const list = noteList.current;
-    const handle = event.currentTarget;
-    const moved = handle.closest<HTMLElement>(".note-row-wrap");
-    if (!list || !moved || event.button !== 0) return;
-    // The rows on screen; a long list renders its first rows only.
-    const others = [
-      ...list.querySelectorAll<HTMLElement>(".note-row-wrap[data-reorder]"),
-    ].filter((element) => element !== moved);
-    const shownIds = others.map((element) => element.dataset.noteId ?? "");
-    // Every other note that can move, rendered or not, in list order.
-    const allIds = reorderable
-      .filter((row) => row.id !== noteId)
-      .map((row) => row.id);
-    if (shownIds.some((id) => !allIds.includes(id))) return;
-    // The account and session the drag began in; a drop elsewhere does nothing.
-    const ticket = sessionTicket();
-    event.preventDefault();
-    const pointer = event.pointerId;
-    handle.setPointerCapture(pointer);
-    /** The note a drop at `index` among the rendered rows lands before. */
-    const beforeAt = (index: number) => {
-      if (index < shownIds.length) return shownIds[index]!;
-      const last = shownIds.at(-1);
-      return last === undefined
-        ? (allIds[0] ?? null)
-        : (allIds[allIds.indexOf(last) + 1] ?? null);
-    };
-    const middles = others.map((el) => el.offsetTop + el.offsetHeight / 2);
-    const contentY = (clientY: number) =>
-      clientY - list.getBoundingClientRect().top + list.scrollTop;
-    const start = contentY(event.clientY);
-    const from = others.filter((el) => el.offsetTop < moved.offsetTop).length;
-    let index = from;
-    moved.classList.add("reordering");
-    const move = (e: PointerEvent) => {
-      if (e.pointerId !== pointer) return;
-      const box = list.getBoundingClientRect();
-      // Scroll while dragging near the top or bottom edge.
-      if (e.clientY < box.top + 40) list.scrollTop -= 12;
-      else if (e.clientY > box.bottom - 40) list.scrollTop += 12;
-      const y = contentY(e.clientY);
-      moved.style.transform = `translateY(${y - start}px)`;
-      index = dropIndex(middles, y);
-      setReorderLine(
-        index < others.length
-          ? others[index]!.offsetTop
-          : (others.at(-1)?.offsetTop ?? 0) +
-              (others.at(-1)?.offsetHeight ?? 0),
-      );
-    };
-    // Listen on the window: if a sync update re-renders the handle mid-drag,
-    // it loses the pointer capture, but the release still ends the drag.
-    const finish = (commit: boolean) => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", cancel);
-      moved.classList.remove("reordering");
-      moved.style.transform = "";
-      setReorderLine(null);
-      if (commit && index !== from && ticket())
-        void reorderRef.current(notebookId, noteId, beforeAt(index), ticket);
-    };
-    const up = (e: PointerEvent) => {
-      if (e.pointerId === pointer) finish(true);
-    };
-    const cancel = (e: PointerEvent) => {
-      if (e.pointerId === pointer) finish(false);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", cancel);
-  }
-
   function targetOf(note: {
     accountId: string;
     id: string;
@@ -1312,11 +1281,19 @@ export function App({
     try {
       switch (action) {
         case "share":
-          return setDialog({ kind: "share", noteId: target.id });
+          return openPage({
+            kind: "share",
+            noteId: target.id,
+            title: target.title,
+          });
         case "move":
-          return setDialog({ kind: "move", noteId: target.id });
+          return setMoving({
+            noteId: target.id,
+            notebookId: target.notebookId,
+            anchor: menu?.anchor ?? null,
+          });
         case "history":
-          return setDialog({
+          return openPage({
             kind: "history",
             noteId: target.id,
             title: target.title,
@@ -1327,9 +1304,10 @@ export function App({
             shownOpening !== null
               ? (await openContent())?.text
               : (await store.read(target.accountId, target.id))?.text;
-          return setDialog({
+          return openPage({
             kind: "info",
             noteId: target.id,
+            title: target.title,
             ...(text !== undefined ? { text } : {}),
           });
         }
@@ -1506,6 +1484,22 @@ export function App({
         (row) => !pinnedIds.has(row.id) && !targetOf(row).local,
       )
     : [];
+  useEffect(() => {
+    // Ready before the first drop, so the row does not wait for it.
+    if (canReorder) void import("./note-tools");
+  }, [canReorder]);
+  useRowDrag(noteList, canReorder, {
+    order: reorderable.map((row) => row.id),
+    ticket: sessionTicket,
+    onDrop: async (noteId, beforeId, ticket) => {
+      if (section.kind === "notebook")
+        await reorder(section.id, noteId, beforeId, ticket);
+    },
+    onHold: (noteId) => {
+      const row = reorderable.find((r) => r.id === noteId);
+      if (row) openMenu(targetOf(row), "row", null);
+    },
+  });
   const shownIds = new Set(visibleRows.map((r) => r.id));
   const extraHits =
     permitted &&
@@ -1730,7 +1724,7 @@ export function App({
         duplicateNote(client, account, doc, notebookId, noteId, key),
       open: (id) => void openRemote(id),
       made: (_, open) => {
-        setDialog((shown) =>
+        setPage((shown) =>
           shown?.kind === "history" && shown.noteId === noteId ? null : shown,
         );
         toast("Restored as a new note", { label: "Open", run: open });
@@ -1745,20 +1739,23 @@ export function App({
   // row (or the open note, which follows its row); a server note with unsent
   // edits is still a server note. A lost connection does not close it (the
   // panel holds its button instead), and offline it hides with the other
-  // dialogs.
+  // pages.
   const historyNow =
-    dialog?.kind === "history"
-      ? currentTarget(dialog.noteId, dialog.source)
-      : null;
+    page?.kind === "history" ? currentTarget(page.noteId, page.source) : null;
   const historyStale =
-    dialog?.kind === "history" &&
+    page?.kind === "history" &&
     liveReady &&
     (!historyNow ||
       historyNow.accountId !== accountId ||
       !noteActions(historyNow, true).includes("history"));
   useEffect(() => {
-    if (historyStale) setDialog(null);
+    if (historyStale) setPage(null);
   }, [historyStale]);
+  const pageShown = live && liveReady && !historyStale ? page : null;
+  useLayoutEffect(() => {
+    if (noteSurface.current)
+      noteSurface.current.scrollTop = pageShown ? 0 : noteScroll.current;
+  }, [!!pageShown]);
   const ownTrash =
     section.kind === "trash"
       ? sectionRows.filter((row) => row.role === "owner").map(targetOf)
@@ -1830,6 +1827,46 @@ export function App({
     }
   }
 
+  async function renameNotebook(id: string, name: string) {
+    const client = liveRef.current?.client;
+    if (!client) return false;
+    try {
+      const tools = await import("./note-tools");
+      await tools.renameNotebook(client, id, name);
+      setNotebookMenu(null);
+      return true;
+    } catch (failure) {
+      failed(failure);
+      return false;
+    }
+  }
+
+  /** Move at once; ask only when someone would lose access to the note. */
+  async function moveNote(noteId: string, notebookId: string) {
+    setMoving(null);
+    const current = sessionTicket();
+    const client = liveRef.current?.client;
+    const book = notebooks.find((n) => n.id === notebookId);
+    const row = rows.find((r) => r.accountId === accountId && r.id === noteId);
+    if (!client || !book || row?.notebookId === notebookId) return;
+    try {
+      const tools = await import("./note-tools");
+      const moved = await tools.moveNote(
+        client,
+        noteId,
+        notebookId,
+        (losing) =>
+          current() &&
+          confirm(
+            `${losing.join(", ")} will lose access to this note. Move it to “${book.name}”?`,
+          ),
+      );
+      if (moved && current()) toast(`Moved to “${book.name}”`);
+    } catch (failure) {
+      if (current()) failed(failure);
+    }
+  }
+
   /**
    * Run a notebook action if the notebook still offers it to this person:
    * the role, default and connection may have changed since the menu opened.
@@ -1848,7 +1885,13 @@ export function App({
           choose({ kind: "notebook", id });
           return setNewNoteIn(id);
         case "rename":
-          return setDialog({ kind: "notebook", notebookId: id, focus: "name" });
+          return; // Edited in the menu itself.
+        case "describe":
+          return setDialog({
+            kind: "notebook",
+            notebookId: id,
+            focus: "description",
+          });
         case "sharing":
         case "members":
           return setDialog({
@@ -1976,6 +2019,7 @@ export function App({
     setViewState("notes");
   }
   function choose(next: Section) {
+    leavePage();
     setSection(next);
     setRowLimit(60);
     // A search belongs to the list it was made in.
@@ -2024,7 +2068,13 @@ export function App({
       onCreate={createNotebook}
       dropProps={(notebookId) => ({
         onDragOver: (event) => {
-          if (!liveReady || !event.dataTransfer.types.includes(NOTE_DRAG))
+          // Notes move between notebooks of one owner.
+          const own = notebooks.find((n) => n.id === notebookId);
+          if (
+            !liveReady ||
+            own?.role !== "owner" ||
+            !event.dataTransfer.types.includes(NOTE_DRAG)
+          )
             return;
           event.preventDefault();
           event.dataTransfer.dropEffect = "move";
@@ -2037,7 +2087,7 @@ export function App({
           setDropTarget(null);
           if (!noteId) return;
           event.preventDefault();
-          setDialog({ kind: "move", noteId, notebookId });
+          void moveNote(noteId, notebookId);
         },
       })}
     />
@@ -2305,6 +2355,64 @@ export function App({
     );
   }
 
+  function notePage(shown: Page) {
+    const subject = currentOpen?.id === shown.noteId ? undefined : shown.title;
+    const close = () => setPage(null);
+    const back = subject ? "Back" : "Back to note";
+    const loading = <p className="muted">Loading…</p>;
+    const header = (
+      <PageHeader
+        title={pageTitles[shown.kind]}
+        subject={subject}
+        back={back}
+        onBack={close}
+      />
+    );
+    return (
+      <NotePage
+        key={shown.kind + shown.noteId}
+        label={`${pageTitles[shown.kind]} of ${shown.title}`}
+        onClose={close}
+      >
+        <PanelBoundary onSignedOut={() => session.retry()} header={header}>
+          {shown.kind === "history" ? (
+            <Suspense
+              fallback={
+                <>
+                  {header}
+                  {loading}
+                </>
+              }
+            >
+              <HistoryPanel
+                live={live!}
+                noteId={shown.noteId}
+                subject={subject}
+                back={back}
+                connected={liveConnected}
+                onClose={close}
+                copies={versionCopies(shown.noteId)}
+              />
+            </Suspense>
+          ) : (
+            <>
+              {header}
+              <Suspense fallback={loading}>
+                <Panels
+                  live={live!}
+                  panel={shown.kind}
+                  notebooks={notebooks}
+                  noteId={shown.noteId}
+                  text={shown.kind === "info" ? shown.text : undefined}
+                />
+              </Suspense>
+            </>
+          )}
+        </PanelBoundary>
+      </NotePage>
+    );
+  }
+
   const menuShown = openMenuView();
   /** The menu that is open: a note's or a list's. */
   function openMenuView() {
@@ -2348,6 +2456,14 @@ export function App({
               label: notebookActionLabels[id],
               icon: notebookIcons[id],
               danger: id === "delete",
+              ...(id === "rename" && target
+                ? {
+                    field: {
+                      value: target.name,
+                      onSave: (name) => renameNotebook(target.id, name),
+                    },
+                  }
+                : {}),
             }))}
             choice={sortChoice(notebookMenu)}
             icons={!phone}
@@ -2359,22 +2475,51 @@ export function App({
         ),
       };
     }
+    if (moving && liveReady) {
+      const own = notebooks.filter((notebook) => notebook.role === "owner");
+      return {
+        kind: "move" as const,
+        label: "Move to notebook",
+        anchor: moving.anchor,
+        rows: own.length + 1,
+        content: (
+          <NotebookPicker
+            notebooks={own}
+            current={moving.notebookId}
+            onPick={(id) => void moveNote(moving.noteId, id)}
+          />
+        ),
+      };
+    }
     return null;
+  }
+  function closeMenus() {
+    setMenu(null);
+    setNotebookMenu(null);
+    setMoving(null);
   }
   /** Phones, and a long press anywhere, get the menu as a sheet. */
   const menuInSheet = !!menuShown && (phone || !menuShown.anchor);
   /** Nothing under an open sheet can be reached. */
   const sheetsOpen = menuInSheet || (phone && navSheet.open);
+  // From the first paint in a popped-out window, whose note is still opening.
+  const fullShown =
+    full &&
+    !phone &&
+    view === "notes" &&
+    (!!currentOpen || pendingRoute.current !== null);
 
   return (
     <div
       className={[
         "notes-app",
-        currentOpen && "has-note",
+        (currentOpen || pageShown) && "has-note",
         view === "settings" && "settings-view",
+        fullShown && "full-note",
       ]
         .filter(Boolean)
         .join(" ")}
+      style={{ "--list-width": listWidth + "px" } as React.CSSProperties}
     >
       {!phone && (
         <aside className="navigation" aria-label="Navigation">
@@ -2587,15 +2732,19 @@ export function App({
                 section.kind === "all" && row.notebookId && !row.trashed
                   ? notebooks.find((n) => n.id === row.notebookId)
                   : undefined;
+              /** Lifted by a hold or a drag, to reorder. */
+              const movable = reorderable.some((r) => r.id === row.id);
               const draggable =
-                !phone && liveReady && row.role === "owner" && !row.trashed;
+                !phone &&
+                !movable &&
+                liveReady &&
+                row.role === "owner" &&
+                !row.trashed;
               return (
                 <div
                   className="note-row-wrap"
                   key={row.id}
-                  data-reorder={
-                    reorderable.some((r) => r.id === row.id) ? "" : undefined
-                  }
+                  data-reorder={movable ? "" : undefined}
                   data-note-id={row.id}
                 >
                   <SwipeRow
@@ -2607,7 +2756,9 @@ export function App({
                       )
                     }
                     onAction={(action) => runAction(action, target)}
-                    onLongPress={() => openMenu(target, "row", null)}
+                    onLongPress={
+                      movable ? undefined : () => openMenu(target, "row", null)
+                    }
                     onMenu={(anchor) => openMenu(target, "row", anchor)}
                   >
                     <button
@@ -2698,47 +2849,39 @@ export function App({
                       <Icon name="more" size={18} />
                     </button>
                   )}
-                  {canReorder &&
-                    section.kind === "notebook" &&
-                    reorderable.some((r) => r.id === row.id) && (
-                      <button
-                        type="button"
-                        className="reorder-handle"
-                        aria-label={`Reorder ${row.title || "Untitled"}`}
-                        title="Drag to reorder; arrow keys move it"
-                        onPointerDown={(event) =>
-                          startDrag(event, row.id, section.id)
-                        }
-                        onKeyDown={(event) => {
-                          if (
-                            event.key !== "ArrowUp" &&
-                            event.key !== "ArrowDown"
-                          )
-                            return;
-                          event.preventDefault();
-                          const at = reorderable.findIndex(
-                            (r) => r.id === row.id,
-                          );
-                          // Up: before the note above. Down: before the one
-                          // after the note below, or last.
-                          const to = event.key === "ArrowUp" ? at - 1 : at + 2;
-                          if (to < 0 || to > reorderable.length) return;
-                          void reorder(
-                            section.id,
-                            row.id,
-                            reorderable[to]?.id ?? null,
-                          );
-                        }}
-                      >
-                        <Icon name="grip" size={18} />
-                      </button>
-                    )}
+                  {movable && section.kind === "notebook" && (
+                    <button
+                      type="button"
+                      className="reorder-handle"
+                      aria-label={`Reorder ${row.title || "Untitled"}`}
+                      title="The arrow keys move it"
+                      onKeyDown={(event) => {
+                        if (
+                          event.key !== "ArrowUp" &&
+                          event.key !== "ArrowDown"
+                        )
+                          return;
+                        event.preventDefault();
+                        const at = reorderable.findIndex(
+                          (r) => r.id === row.id,
+                        );
+                        // Up: before the note above. Down: before the one
+                        // after the note below, or last.
+                        const to = event.key === "ArrowUp" ? at - 1 : at + 2;
+                        if (to < 0 || to > reorderable.length) return;
+                        void reorder(
+                          section.id,
+                          row.id,
+                          reorderable[to]?.id ?? null,
+                        );
+                      }}
+                    >
+                      <Icon name="grip" size={18} />
+                    </button>
+                  )}
                 </div>
               );
             })}
-            {reorderLine !== null && (
-              <div className="reorder-line" style={{ top: reorderLine }} />
-            )}
             {rowLimit < visibleRows.length && (
               <button
                 className="show-more"
@@ -2857,7 +3000,10 @@ export function App({
           />
         )}
       </aside>
-      <main className="note-surface" inert={sheetsOpen}>
+      {!phone && !fullShown && view === "notes" && (
+        <ListResize width={listWidth} onChange={setListWidth} />
+      )}
+      <main ref={noteSurface} className="note-surface" inert={sheetsOpen}>
         {error && (
           <p className="error" role="alert">
             {error}
@@ -2867,7 +3013,13 @@ export function App({
           {currentOpen ? (
             <>
               {phone ? (
-                <PhoneTopBar notebook={sectionTitle} onBack={closeOpen}>
+                <PhoneTopBar
+                  notebook={sectionTitle}
+                  onBack={() => {
+                    leavePage();
+                    closeOpen();
+                  }}
+                >
                   {syncDot}
                   {phoneIcons
                     .filter((action) => openActions.includes(action))
@@ -2883,7 +3035,7 @@ export function App({
                     </button>
                   )}
                 </PhoneTopBar>
-              ) : (
+              ) : pageShown ? null : (
                 <div className="note-toolbar">
                   {noteStatus}
                   <span className="note-actions">
@@ -2891,6 +3043,44 @@ export function App({
                     {toolbarIcons
                       .filter((action) => openActions.includes(action))
                       .map((action) => noteButton(action, 18))}
+                    {fullShown ? (
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label="Exit full screen"
+                        title="Exit full screen"
+                        onClick={() => showFull(false)}
+                      >
+                        <Icon name="collapse" size={18} />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label="Full screen"
+                        title="Full screen"
+                        onClick={() => showFull(true)}
+                      >
+                        <Icon name="expand" size={18} />
+                      </button>
+                    )}
+                    {!fullShown && notePath(currentOpen) !== "/" && (
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label="Pop out"
+                        title="Pop out"
+                        onClick={() =>
+                          window.open(
+                            notePath(currentOpen) + "?full",
+                            "_blank",
+                            "popup,width=900,height=760",
+                          )
+                        }
+                      >
+                        <Icon name="popout" size={18} />
+                      </button>
+                    )}
                     {openActions.length > 0 && (
                       <button
                         type="button"
@@ -2914,40 +3104,52 @@ export function App({
                   </span>
                 </div>
               )}
-              {phone && noteStatus}
-              <EditorSurface
-                key={currentOpen.key + ":" + currentOpen.generation}
-                editedLabel={
-                  "Edited " +
-                  smartDate(
-                    rows.find((row) => row.id === currentOpen.id)?.updatedAt ??
-                      Date.now(),
-                  )
-                }
-                document={currentOpen.document}
-                text={currentOpen.text}
-                editable={editable}
-                binding={currentOpen.channel ?? undefined}
-                upload={fileNotes.uploadFor(
-                  currentOpen.accountId,
-                  snapshot.generation,
-                  currentOpen.id,
-                )}
-                attachments={{
-                  accountId: currentOpen.accountId,
-                  noteId: isLocalNoteId(currentOpen.id) ? null : currentOpen.id,
-                  service: attachmentService,
-                  generation: snapshot.generation,
-                }}
-                onChange={(document, text) => {
-                  if (currentOpen.kind === "draft")
-                    void persistDraft(currentOpen, document, text);
-                }}
-              />
+              {phone && !pageShown && noteStatus}
+              {/* Stays in place behind a page, with its typing and undo. */}
+              <div className="open-note" hidden={!!pageShown}>
+                <EditorSurface
+                  key={currentOpen.key + ":" + currentOpen.generation}
+                  editedLabel={
+                    "Edited " +
+                    smartDate(
+                      rows.find((row) => row.id === currentOpen.id)
+                        ?.updatedAt ?? Date.now(),
+                    )
+                  }
+                  document={currentOpen.document}
+                  text={currentOpen.text}
+                  editable={editable}
+                  binding={currentOpen.channel ?? undefined}
+                  upload={fileNotes.uploadFor(
+                    currentOpen.accountId,
+                    snapshot.generation,
+                    currentOpen.id,
+                  )}
+                  attachments={{
+                    accountId: currentOpen.accountId,
+                    noteId: isLocalNoteId(currentOpen.id)
+                      ? null
+                      : currentOpen.id,
+                    service: attachmentService,
+                    generation: snapshot.generation,
+                  }}
+                  onChange={(document, text) => {
+                    if (currentOpen.kind === "draft")
+                      void persistDraft(currentOpen, document, text);
+                  }}
+                />
+              </div>
             </>
+          ) : pageShown ? (
+            phone && (
+              <PhoneTopBar notebook={sectionTitle} onBack={leavePage}>
+                {syncDot}
+              </PhoneTopBar>
+            )
           ) : (
             <p className="welcome">Select a note</p>
           )}
+          {pageShown && notePage(pageShown)}
         </section>
         <section className="settings-region" hidden={view !== "settings"}>
           <header className="settings-pane-header">
@@ -3009,41 +3211,14 @@ export function App({
           )}
         </section>
       </main>
-      {dialog?.kind === "history" && live && liveReady && !historyStale && (
-        <PanelBoundary onSignedOut={() => session.retry()}>
-          <Suspense fallback={null}>
-            <HistoryPanel
-              key={dialog.noteId}
-              live={live}
-              noteId={dialog.noteId}
-              title={dialog.title}
-              connected={liveConnected}
-              onClose={() => setDialog(null)}
-              copies={versionCopies(dialog.noteId)}
-            />
-          </Suspense>
-        </PanelBoundary>
-      )}
-      {dialog && dialog.kind !== "history" && live && liveReady && (
+      {dialog && live && liveReady && (
         <PanelBoundary onSignedOut={() => session.retry()}>
           <Suspense fallback={null}>
             <Panels
               live={live}
               panel={dialog.kind}
               notebooks={notebooks}
-              noteId={
-                dialog.kind === "notebook" || dialog.kind === "delete-notebook"
-                  ? undefined
-                  : dialog.noteId
-              }
-              notebookId={
-                dialog.kind === "notebook" ||
-                dialog.kind === "move" ||
-                dialog.kind === "delete-notebook"
-                  ? (dialog.notebookId ?? undefined)
-                  : undefined
-              }
-              text={dialog.kind === "info" ? dialog.text : undefined}
+              notebookId={dialog.notebookId}
               focus={dialog.kind === "notebook" ? dialog.focus : undefined}
               counts={
                 dialog.kind === "delete-notebook"
@@ -3051,10 +3226,6 @@ export function App({
                   : undefined
               }
               onClose={() => setDialog(null)}
-              onNotebookCreated={(id) => {
-                setDialog(null);
-                choose({ kind: "notebook", id });
-              }}
               onNotebookDeleting={(trash) => {
                 if (dialog.kind === "delete-notebook")
                   deletionHandlers.current.notebookDeleting(
@@ -3075,27 +3246,17 @@ export function App({
           </Suspense>
         </PanelBoundary>
       )}
-      {menuShown &&
-        !menuInSheet &&
-        (menuShown.kind === "note" ? (
-          <PointerMenu
-            label={menuShown.label}
-            anchor={menuShown.anchor!}
-            rows={menuShown.rows}
-            onClose={() => setMenu(null)}
-          >
-            {menuShown.content}
-          </PointerMenu>
-        ) : (
-          <PointerMenu
-            label={menuShown.label}
-            anchor={menuShown.anchor!}
-            rows={menuShown.rows}
-            onClose={() => setNotebookMenu(null)}
-          >
-            {menuShown.content}
-          </PointerMenu>
-        ))}
+      {menuShown && !menuInSheet && (
+        <PointerMenu
+          key={menuShown.kind}
+          label={menuShown.label}
+          anchor={menuShown.anchor!}
+          rows={menuShown.rows}
+          onClose={closeMenus}
+        >
+          {menuShown.content}
+        </PointerMenu>
+      )}
       {phone && (
         <>
           {view === "notes" && <NavHandle sheet={navSheet} />}
@@ -3107,10 +3268,7 @@ export function App({
       <Sheet
         open={menuInSheet}
         label={menuShown?.label ?? ""}
-        onClose={() => {
-          setMenu(null);
-          setNotebookMenu(null);
-        }}
+        onClose={closeMenus}
       >
         {menuShown?.content}
       </Sheet>

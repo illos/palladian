@@ -63,7 +63,8 @@ export function SwipeRow({
   onOpenChange: (open: boolean) => void;
   /** Resolves when the action is done, whether or not it worked. */
   onAction: (action: ActionId) => void | Promise<void>;
-  onLongPress: () => void;
+  /** Left out where a hold lifts the row to reorder it (row-drag.ts). */
+  onLongPress?: (() => void) | undefined;
   /** A mouse right-click: the row menu at the pointer. */
   onMenu: (anchor: { x: number; y: number }) => void;
   children: ReactNode;
@@ -268,6 +269,7 @@ export function SwipeRow({
             axis: null,
           };
           clearPress();
+          if (!onLongPress) return;
           pressTimer.current = setTimeout(() => {
             pressTimer.current = null;
             if (!gesture.current || gesture.current.axis) return;

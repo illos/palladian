@@ -46,7 +46,7 @@ for (const session of ["stall", "transient", "ready"]) {
     );
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
-    await expect(page.getByRole("dialog", { name: /^History of/ })).toHaveCount(
+    await expect(page.getByRole("region", { name: /^History of/ })).toHaveCount(
       0,
     );
   });

@@ -146,7 +146,7 @@ test("style buttons toggle back to body; list buttons convert selected lines", a
   await expect(editor.locator("li")).toHaveCount(0);
   await expect(editor.locator("p")).toHaveText(["Title", "One", "Two"]);
   await editor.press("ArrowRight");
-  await tool(page, mobile, "Lists", "Divider");
+  await tool(page, mobile, "Insert", "Divider");
   await expect(editor.locator("hr")).toHaveCount(1);
 });
 
@@ -157,10 +157,17 @@ test("the link form: Mod-K on a selection, the toolbar button, validation", asyn
   const editor = await newNote(page);
   const mod = await modKey(page);
   await editor.pressSequentially("Read the docs");
-  for (let i = 0; i < 4; i++) await editor.press("Shift+ArrowLeft");
-  await expect
-    .poll(() => page.evaluate(() => String(getSelection())))
-    .toBe("docs");
+  // The editor has all of it. Selecting while it still takes in the last
+  // letters loses part of the selection.
+  await expect(
+    page.locator(".note-row", { hasText: "Read the docs" }),
+  ).toHaveCount(1);
+  for (const selected of ["s", "cs", "ocs", "docs"]) {
+    await editor.press("Shift+ArrowLeft");
+    await expect
+      .poll(() => page.evaluate(() => String(getSelection())))
+      .toBe(selected);
+  }
   await settle(page);
   await editor.press(`${mod}+k`);
   const text = page.getByRole("textbox", { name: "Link text" });
@@ -179,7 +186,7 @@ test("the link form: Mod-K on a selection, the toolbar button, validation", asyn
 
   await editor.press("End");
   await editor.pressSequentially(" and ");
-  await tool(page, mobile, "Format", "Link");
+  await tool(page, mobile, "Insert", "Link");
   await expect(text).toBeFocused();
   if (mobile) {
     // Phones: 16px fields (no focus zoom), above the keyboard and toolbar.
@@ -207,7 +214,7 @@ test("inline code switched on at the caret keeps the link form closed", async ({
   await editor.press(`${mod}+e`);
   if (isMobile(info.project.name))
     await page
-      .getByRole("button", { name: "Format tools", exact: true })
+      .getByRole("button", { name: "Insert tools", exact: true })
       .click();
   await expect(
     page.getByRole("button", { name: "Link", exact: true }),
@@ -462,9 +469,10 @@ test("slash palette on wide screens only", async ({ page }, info) => {
   await editor.press("Enter");
   await editor.pressSequentially("/");
   await editor.press("ArrowDown");
-  await expect(
-    palette.getByRole("option", { name: "Heading", exact: true }),
-  ).toHaveAttribute("aria-selected", "true");
+  await expect(palette.getByRole("option").nth(1)).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await editor.press("Escape");
   await expect(palette).toHaveCount(0);
   await expect(editor.locator("p").last()).toHaveText("/");

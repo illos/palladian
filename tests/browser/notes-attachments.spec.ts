@@ -8,7 +8,7 @@ import {
   type Page,
   type Request,
 } from "@playwright/test";
-import { markdownLoaded } from "./support";
+import { markdownLoaded, openInsert } from "./support";
 
 /**
  * Inline attachments (plan 08, B3) against the test-only harness
@@ -239,6 +239,7 @@ async function choose(
   page: Page,
   files: { name: string; mimeType: string; buffer: Buffer }[],
 ) {
+  await openInsert(page);
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Add file" }).click();
   await (await chooser).setFiles(files);
@@ -325,7 +326,7 @@ test("+ File is offered only in an editable live note while files are on", async
 }) => {
   await harness(page, false);
   const add = page.getByRole("button", { name: "Add file" });
-  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  await openInsert(page);
   await expect(add).toHaveCount(0);
   await api(page).setFiles(true);
   await expect(add).toBeVisible();
@@ -352,7 +353,7 @@ test("a note in the app has no + File without the server", async ({ page }) => {
   await expect(page.getByRole("textbox", { name: "Note content" })).toHaveClass(
     /ProseMirror/,
   );
-  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  await openInsert(page);
   await expect(page.getByRole("button", { name: "Add file" })).toHaveCount(0);
 });
 

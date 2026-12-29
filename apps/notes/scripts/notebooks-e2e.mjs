@@ -186,7 +186,8 @@ try {
   await navItem("Journal").click({ button: "right" });
   await expect(menu("Journal").getByRole("menuitem")).toHaveText([
     "New note here",
-    "Name and description…",
+    "Rename",
+    "Description…",
     "Sharing and members…",
     "Set as default",
   ]);
@@ -232,30 +233,37 @@ try {
   await navItem("Journal").click({ button: "right" });
   await expect(menu("Journal").getByRole("menuitem")).toHaveText([
     "New note here",
-    "Name and description…",
+    "Rename",
+    "Description…",
     "Sharing and members…",
     "Set as default",
     "Delete notebook…",
   ]);
   await shot(page, "desktop-notebook-menu");
-  await menu("Journal")
-    .getByRole("menuitem", { name: "Name and description…" })
-    .click();
-  // The dialog is named after the notebook, so it follows the rename.
-  const editor = page.getByRole("dialog", { name: /^(Journal|Diary)$/ });
-  const nameField = editor.getByLabel("Name", { exact: true });
-  await expect(nameField).toBeFocused({ timeout: 10_000 });
+  await menu("Journal").getByRole("menuitem", { name: "Rename" }).click();
+  const nameField = menu("Journal").getByRole("textbox");
+  await expect(nameField).toBeFocused();
   await nameField.fill("Diary");
-  await editor.getByLabel(/Description/).fill("One note per day.");
-  await editor.getByRole("button", { name: "Save" }).click();
+  await nameField.press("Enter");
   await expect(navItem("Diary")).toBeVisible({ timeout: 20_000 });
+  await navItem("Diary").click({ button: "right" });
+  await menu("Diary").getByRole("menuitem", { name: "Description…" }).click();
+  const editor = page.getByRole("dialog", { name: "Diary", exact: true });
+  const about = editor.getByLabel(/Description/);
+  await expect(about).toBeFocused({ timeout: 10_000 });
+  await about.fill("One note per day.");
+  await editor.getByRole("button", { name: "Save" }).click();
+  await expect
+    .poll(
+      async () =>
+        (await convex(page, "query", "library:notebooks", {})).find(
+          (b) => b.id === journal,
+        ).description,
+      { timeout: 20_000 },
+    )
+    .toBe("One note per day.");
   await editor.getByRole("button", { name: "Done" }).click();
-  const books = await convex(page, "query", "library:notebooks", {});
-  assert.equal(
-    books.find((b) => b.id === journal).description,
-    "One note per day.",
-  );
-  step("right-click → Name and description renames and describes Journal");
+  step("right-click → Rename and Description change Journal");
 
   // Set as default from the "…" beside the open notebook.
   await navItem("Diary").click();
@@ -469,7 +477,8 @@ try {
   await shot(phone, "phone-notebook-sheet");
   await expect(phoneMenu.getByRole("menuitem")).toHaveText([
     "New note here",
-    "Name and description…",
+    "Rename",
+    "Description…",
     "Sharing and members…",
     "Set as default",
     "Delete notebook…",

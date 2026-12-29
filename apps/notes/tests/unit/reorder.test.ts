@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { arrangeRows } from "../../src/arrange";
 import type { NoteSummary } from "../../src/cache";
-import { dropIndex, placement, type Positioned } from "../../src/reorder";
+import { placement, slotAt, type Positioned } from "../../src/reorder";
 
 /** Apply writes and return the custom order they produce. */
 function orderAfter(
@@ -34,10 +34,18 @@ function orderAfter(
 }
 
 describe("reorder", () => {
-  test("drop index counts the middles above the pointer", () => {
-    expect(dropIndex([10, 30, 50], 5)).toBe(0);
-    expect(dropIndex([10, 30, 50], 31)).toBe(2);
-    expect(dropIndex([10, 30, 50], 99)).toBe(3);
+  test("a held row lands where the pointer is, and stays there", () => {
+    const rows = [60, 60, 60];
+    expect(slotAt(rows, 60, 1, 30)).toBe(0);
+    expect(slotAt(rows, 60, 1, 90)).toBe(1);
+    expect(slotAt(rows, 60, 1, 130)).toBe(2);
+    expect(slotAt(rows, 60, 0, 999)).toBe(3);
+    // Beside rows of other heights a pointer at rest settles on one place.
+    for (const own of [30, 90, 200])
+      for (let y = 0; y < 400; y += 7) {
+        const place = slotAt([60, 120, 40, 90], own, 2, y);
+        expect(slotAt([60, 120, 40, 90], own, place, y)).toBe(place);
+      }
   });
 
   test("the first drag in a notebook spaces out every note", () => {

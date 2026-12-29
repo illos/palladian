@@ -354,7 +354,7 @@ try {
   );
   step("edits by Ada, then Cy, then Ada again");
 
-  const history = a.getByRole("dialog", { name: "History of Recipe" });
+  const history = a.getByRole("region", { name: "History of Recipe" });
   const rows = history.locator(".history-row");
   const versionText = history.getByRole("document", { name: "Version text" });
   const changes = history.getByRole("document", { name: "Changes" });
@@ -371,10 +371,14 @@ try {
     await expect(history).toBeVisible({ timeout: 20_000 });
     await expect(rows.first()).toBeVisible({ timeout: 20_000 });
   };
-  const closeHistory = async () => {
-    await history.getByRole("button", { name: "Done" }).click();
-    await expect(history).toBeHidden();
+  /** Leaves a History page, from its list or from a version. */
+  const leaveHistory = async (panel) => {
+    const versions = panel.getByRole("button", { name: "Back to versions" });
+    if (await versions.isVisible()) await versions.click();
+    await panel.getByRole("button", { name: /^Back( to note)?$/ }).click();
+    await expect(panel).toBeHidden();
   };
+  const closeHistory = () => leaveHistory(history);
 
   if (wanted("list")) {
     await openHistory();
@@ -387,7 +391,7 @@ try {
     ];
     for (const [index, [who, what]] of expected.entries()) {
       const row = rows.nth(index);
-      await expect(row.locator("strong")).toHaveText(who);
+      await expect(row.locator(".history-row-who")).toHaveText(who);
       await expect(row.locator(".history-row-what")).toHaveText(what);
       await expect(row.locator("time")).toHaveText(/^Today \d/);
       await expect(row.getByText("Agent")).toHaveCount(0);
@@ -437,6 +441,7 @@ try {
     });
     await expect(changes.locator("del")).toHaveCount(0);
     // The first version, compared with nothing before it.
+    await history.getByRole("button", { name: "Back to versions" }).click();
     await rows.nth(3).click();
     await history.getByRole("button", { name: "vs Previous" }).click();
     await expect(
@@ -534,7 +539,7 @@ try {
       ).revision;
     await openNote(a, "Paging");
     await a.getByRole("button", { name: "Note history" }).click();
-    const pagingHistory = a.getByRole("dialog", { name: "History of Paging" });
+    const pagingHistory = a.getByRole("region", { name: "History of Paging" });
     const pagingRows = pagingHistory.locator(".history-row");
     await expect(pagingRows).toHaveCount(30, { timeout: 20_000 });
     await pagingHistory
@@ -558,8 +563,7 @@ try {
     await expect(pagingRows.last().locator(".history-row-what")).toHaveText(
       "Created",
     );
-    await pagingHistory.getByRole("button", { name: "Done" }).click();
-    await expect(pagingHistory).toBeHidden();
+    await leaveHistory(pagingHistory);
     await openNote(a, "Recipe");
     step(
       "33 versions page as 30, then Show older versions shows the rest; a new one keeps the list whole",
@@ -609,7 +613,7 @@ try {
   }
 
   if (wanted("phone")) {
-    // Ada on a phone: History from the "…" sheet is a full-height sheet.
+    // Ada on a phone: History from the "…" sheet takes the note's place.
     const phoneContext = await newContext({ ...devices["iPhone 15 Plus"] });
     const phone = await phoneContext.newPage();
     await phone.goto(app + "/");
@@ -634,7 +638,7 @@ try {
     ]);
     await shot(phone, "phone-action-sheet");
     await sheet.getByRole("menuitem", { name: "History" }).click();
-    const phoneHistory = phone.getByRole("dialog", {
+    const phoneHistory = phone.getByRole("region", {
       name: "History of Recipe",
     });
     await expect(phoneHistory.locator(".history-row").first()).toBeVisible({
@@ -643,32 +647,27 @@ try {
     const viewport = phone.viewportSize();
     const box = await phoneHistory.boundingBox();
     assert.ok(
-      box.y <= 1 &&
-        box.height >= viewport.height - 1 &&
-        box.width >= viewport.width - 1,
-      "the phone panel fills the screen",
+      box.width >= viewport.width - 1,
+      "the phone page is as wide as the screen",
     );
     await shot(phone, "phone-history-list");
     await phoneHistory.locator(".history-row").nth(1).click();
     await expect(
       phoneHistory.getByRole("document", { name: "Version text" }),
     ).toBeVisible({ timeout: 20_000 });
-    await expect(
-      phoneHistory.getByRole("region", { name: "Versions" }),
-    ).toBeHidden();
+    await expect(phoneHistory.locator(".history-list")).toBeHidden();
     await phoneHistory.getByRole("button", { name: "vs Previous" }).click();
     await expect(
       phoneHistory.getByRole("document", { name: "Changes" }),
     ).toBeVisible({ timeout: 20_000 });
     await shot(phone, "phone-history-diff");
-    await phoneHistory.getByRole("button", { name: "Versions" }).click();
-    await expect(
-      phoneHistory.getByRole("region", { name: "Versions" }),
-    ).toBeVisible();
-    await phoneHistory.getByRole("button", { name: "Done" }).click();
-    await expect(phoneHistory).toBeHidden();
+    await phoneHistory
+      .getByRole("button", { name: "Back to versions" })
+      .click();
+    await expect(phoneHistory.locator(".history-list")).toBeVisible();
+    await leaveHistory(phoneHistory);
     step(
-      "phone: History from the … sheet fills the screen, one step at a time",
+      "phone: History from the … sheet takes the note's place, one step at a time",
     );
   }
   if (wanted("new-note")) {
@@ -753,7 +752,7 @@ try {
     // Cy may edit the note but not add notes to Ada's notebook: his copy
     // goes to his own default notebook.
     await c.getByRole("button", { name: "Note history" }).click();
-    const cyHistory = c.getByRole("dialog", { name: "History of Recipe" });
+    const cyHistory = c.getByRole("region", { name: "History of Recipe" });
     await expect(cyHistory.locator(".history-row").first()).toBeVisible({
       timeout: 20_000,
     });
@@ -831,7 +830,7 @@ try {
     };
     const openHistory = async () => {
       await c.getByRole("button", { name: "Note history" }).click();
-      const cyHistory = c.getByRole("dialog", { name: "History of Recipe" });
+      const cyHistory = c.getByRole("region", { name: "History of Recipe" });
       await expect(cyHistory.locator(".history-row").first()).toBeVisible({
         timeout: 20_000,
       });
@@ -846,8 +845,7 @@ try {
     deskC.gate.hold("notes:create");
     let cyHistory = await openHistory();
     await startHeld(cyHistory);
-    await cyHistory.getByRole("button", { name: "Done" }).click();
-    await expect(cyHistory).toBeHidden();
+    await leaveHistory(cyHistory);
     cyHistory = await openHistory();
     await expect(
       cyHistory.getByRole("button", { name: "Creating…" }),
@@ -875,15 +873,14 @@ try {
     // The reopened panel still asks to confirm; Cancel, then start over.
     await cyHistory.getByRole("button", { name: "Cancel" }).click();
     await startHeld(cyHistory);
-    await cyHistory.getByRole("button", { name: "Done" }).click();
-    await expect(cyHistory).toBeHidden();
+    await leaveHistory(cyHistory);
     await member("read");
     deskC.gate.release("notes:create");
     await expect(c.locator(".toast", { hasText: refusedText })).toBeVisible({
       timeout: 20_000,
     });
     await expect(
-      c.getByRole("dialog", { name: "History of Recipe" }),
+      c.getByRole("region", { name: "History of Recipe" }),
     ).toHaveCount(0);
     // Neither restore made a note.
     assert.equal(await notesIn(), notesBefore);
@@ -898,7 +895,7 @@ try {
     // Cy loses edit access while his History is open: it closes.
     const cy = await convex(c, "query", "account:me", {});
     await c.getByRole("button", { name: "Note history" }).click();
-    const cyHistory = c.getByRole("dialog", { name: "History of Recipe" });
+    const cyHistory = c.getByRole("region", { name: "History of Recipe" });
     await expect(cyHistory.locator(".history-row").first()).toBeVisible({
       timeout: 20_000,
     });

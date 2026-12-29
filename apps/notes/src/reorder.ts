@@ -7,10 +7,25 @@ import { KEY_LIMIT, keyBetween, spacedKeys } from "./arrange";
  * too long, the whole notebook is spaced out again.
  */
 
-/** Where a dragged row lands: how many of the other rows' middles are above y. */
-export function dropIndex(middles: number[], y: number): number {
-  let index = 0;
-  while (index < middles.length && middles[index]! < y) index++;
+/**
+ * Where a held row lands: its place among the other rows, given their heights,
+ * its own, the place it has now and the pointer's distance from the top of
+ * them all. It takes the next place as the pointer enters the row there. Next
+ * to a row of another height it waits until it would still be under the
+ * pointer, so the two never swap back and forth.
+ */
+export function slotAt(
+  heights: number[],
+  own: number,
+  index: number,
+  y: number,
+): number {
+  let top = 0;
+  for (let i = 0; i < index; i++) top += heights[i]!;
+  while (index < heights.length && y >= top + heights[index]!)
+    top += heights[index++]!;
+  while (index > 0 && y < top - heights[index - 1]! + own)
+    top -= heights[--index]!;
   return index;
 }
 

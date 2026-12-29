@@ -30,7 +30,6 @@ type Panel =
   | "security"
   | "share"
   | "notebook"
-  | "move"
   | "info"
   | "delete-notebook";
 type Role = "read" | "edit";
@@ -263,13 +262,7 @@ function memberLabel(member: {
   return member.email ? `${member.name} · ${member.email}` : member.name;
 }
 
-function ShareNote({
-  noteId,
-  onClose,
-}: {
-  noteId: Id<"notes">;
-  onClose: () => void;
-}) {
+function ShareNote({ noteId }: { noteId: Id<"notes"> }) {
   const note = useQuery(api.notes.get, { noteId });
   const access = useQuery(api.sharing.noteAccess, { noteId });
   const members = useQuery(
@@ -281,24 +274,12 @@ function ShareNote({
   const invite = useMutation(api.invitations.create);
   const { error, busy, run } = useAction();
   if (note === undefined || access === undefined)
-    return (
-      <Modal label="Share" onClose={onClose}>
-        <p>Loading…</p>
-      </Modal>
-    );
-  if (!note || !access)
-    return (
-      <Modal label="Share" onClose={onClose}>
-        <p>This note is not available.</p>
-      </Modal>
-    );
+    return <p className="muted">Loading…</p>;
+  if (!note || !access) return <p>This note is not available.</p>;
   const canShare = access.canShare;
   const granted = new Set(access.grants.map((g) => g.principalId as string));
   return (
-    <Modal
-      label={`Share “${note.summary.title || "Untitled"}”`}
-      onClose={onClose}
-    >
+    <>
       {note.notebook && (
         <fieldset className="share-scope" disabled={!canShare || busy}>
           <legend>Who can open this note</legend>
@@ -396,7 +377,7 @@ function ShareNote({
           {error}
         </p>
       )}
-    </Modal>
+    </>
   );
 }
 
@@ -503,75 +484,6 @@ function AccessLoss({
   );
 }
 
-function MoveNote({
-  noteId,
-  initialNotebookId,
-  onClose,
-}: {
-  noteId: Id<"notes">;
-  /** The notebook a note was dropped on, preselected if it is a valid choice. */
-  initialNotebookId?: string | undefined;
-  onClose: () => void;
-}) {
-  const note = useQuery(api.notes.get, { noteId });
-  const notebooks = useQuery(api.library.notebooks, {});
-  const move = useMutation(api.lifecycle.move);
-  const [target, setTarget] = useState("");
-  const preview = useQuery(
-    api.lifecycle.movePreview,
-    target ? { noteId, notebookId: target as Id<"notebooks"> } : "skip",
-  );
-  const { error, busy, run } = useAction();
-  const choices = (notebooks ?? []).filter(
-    (n) =>
-      note &&
-      n.ownerId === note.ownerId &&
-      n.id !== note.summary.notebookId &&
-      n.role !== "read",
-  );
-  useEffect(() => {
-    if (
-      initialNotebookId &&
-      !target &&
-      choices.some((choice) => choice.id === initialNotebookId)
-    )
-      setTarget(initialNotebookId);
-  }, [initialNotebookId, choices.length]);
-  return (
-    <Modal label="Move note" onClose={onClose}>
-      <form
-        className="stacked-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!target) return;
-          void run(() =>
-            move({ noteId, notebookId: target as Id<"notebooks"> }),
-          ).then((ok) => ok && onClose());
-        }}
-      >
-        <label>
-          Notebook
-          <select value={target} onChange={(e) => setTarget(e.target.value)}>
-            <option value="">Choose a notebook…</option>
-            {choices.map((n) => (
-              <option key={n.id} value={n.id}>
-                {n.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <AccessLoss people={preview} what="this note" />
-        <button disabled={busy || !target}>Move</button>
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-      </form>
-    </Modal>
-  );
-}
-
 function longDate(timestamp: number) {
   return new Date(timestamp).toLocaleString(undefined, {
     dateStyle: "medium",
@@ -579,79 +491,61 @@ function longDate(timestamp: number) {
   });
 }
 
-/** Facts about a note: dates, notebook, ownership and size. */
+/** Facts about a note: dates, notebook, size and ownership. */
 function NoteInfo({
   noteId,
   text,
-  onClose,
 }: {
   noteId: Id<"notes">;
   /** The note's text as this device has it, for word and character counts. */
   text: string | undefined;
-  onClose: () => void;
 }) {
   const note = useQuery(api.notes.get, { noteId });
   const me = useQuery(api.account.me, {});
   const words = text?.trim() ? text.trim().split(/\s+/).length : 0;
+  if (note === undefined) return <p className="muted">Loading…</p>;
+  if (note === null) return <p>This note is not available to you.</p>;
+  const mine = (id: string) => !!me && id === me.id;
+  const facts: [string, ReactNode][] = [
+    ["Created", longDate(note.summary.createdAt)],
+    ["Edited", longDate(note.summary.editedAt)],
+    ["Notebook", note.notebook?.name ?? "Shared with you"],
+  ];
+  if (text !== undefined)
+    facts.push(
+      ["Words", words.toLocaleString()],
+      ["Characters", text.length.toLocaleString()],
+    );
+  facts.push([
+    "Owner",
+    mine(note.ownerId) ? "You" : "Someone who shared it with you",
+  ]);
+  if (note.creatorId !== note.ownerId)
+    facts.push([
+      "Made by",
+      mine(note.creatorId) ? "You" : "A collaborator or agent",
+    ]);
+  if (note.summary.role !== "owner")
+    facts.push([
+      "Access",
+      note.summary.role === "edit" ? "Can edit" : "Can read",
+    ]);
+  if (note.summary.trashed)
+    facts.push([
+      "In Trash",
+      note.summary.trashedAt
+        ? `Since ${longDate(note.summary.trashedAt)}`
+        : "Yes",
+    ]);
   return (
-    <Modal label="Note info" onClose={onClose}>
-      {note === undefined && <p>Loading…</p>}
-      {note === null && <p>This note is not available to you.</p>}
-      {note && (
-        <dl className="note-info">
-          <dt>Title</dt>
-          <dd>{note.summary.title || "Untitled"}</dd>
-          <dt>Notebook</dt>
-          <dd>{note.notebook?.name ?? "Shared with you"}</dd>
-          <dt>Created</dt>
-          <dd>{longDate(note.summary.createdAt)}</dd>
-          <dt>Last edited</dt>
-          <dd>{longDate(note.summary.editedAt)}</dd>
-          <dt>Owner</dt>
-          <dd>
-            {me && note.ownerId === me.id
-              ? "You"
-              : "Someone who shared it with you"}
-          </dd>
-          {note.creatorId !== note.ownerId && (
-            <>
-              <dt>Created by</dt>
-              <dd>
-                {me && note.creatorId === me.id
-                  ? "You"
-                  : "A collaborator or agent"}
-              </dd>
-            </>
-          )}
-          <dt>Your access</dt>
-          <dd>
-            {note.summary.role === "owner"
-              ? "Owner"
-              : note.summary.role === "edit"
-                ? "Can edit"
-                : "Can read"}
-          </dd>
-          {text !== undefined && (
-            <>
-              <dt>Words</dt>
-              <dd>{words.toLocaleString()}</dd>
-              <dt>Characters</dt>
-              <dd>{text.length.toLocaleString()}</dd>
-            </>
-          )}
-          {note.summary.trashed && (
-            <>
-              <dt>In Trash since</dt>
-              <dd>
-                {note.summary.trashedAt
-                  ? longDate(note.summary.trashedAt)
-                  : "—"}
-              </dd>
-            </>
-          )}
-        </dl>
-      )}
-    </Modal>
+    <dl className="note-info">
+      {facts.map(([name, value]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -659,24 +553,18 @@ function NotebookPanel({
   notebookId,
   focus,
   onClose,
-  onCreated,
 }: {
-  notebookId: Id<"notebooks"> | null;
+  notebookId: Id<"notebooks">;
   /** What the notebook menu opened it for. */
-  focus?: "name" | "members" | undefined;
+  focus?: "description" | "members" | undefined;
   onClose: () => void;
-  onCreated: (id: string) => void;
 }) {
-  const nameInput = useRef<HTMLInputElement>(null);
+  const descriptionInput = useRef<HTMLTextAreaElement>(null);
   const memberSection = useRef<HTMLDivElement>(null);
-  const create = useMutation(api.notebooks.create);
   const update = useMutation(api.notebooks.update);
   const setMember = useMutation(api.sharing.setNotebookMember);
   const invite = useMutation(api.invitations.create);
-  const members = useQuery(
-    api.sharing.notebookMembers,
-    notebookId ? { notebookId } : "skip",
-  );
+  const members = useQuery(api.sharing.notebookMembers, { notebookId });
   const notebooks = useQuery(api.library.notebooks, {});
   const notebook = notebooks?.find((n) => n.id === notebookId);
   const [name, setName] = useState("");
@@ -688,14 +576,11 @@ function NotebookPanel({
       setDescription(notebook.description);
     }
   }, [notebook?.id]);
-  // Once loaded, start where the menu pointed: the name or the members.
+  // Once loaded, start where the menu pointed: the description or the members.
   const loaded = !!notebook && members !== undefined;
   useEffect(() => {
     if (!loaded) return;
-    if (focus === "name") {
-      nameInput.current?.focus();
-      nameInput.current?.select();
-    }
+    if (focus === "description") descriptionInput.current?.focus();
     if (focus === "members") {
       memberSection.current?.scrollIntoView({ block: "nearest" });
       // Owners start at adding someone; members only read the list.
@@ -704,46 +589,6 @@ function NotebookPanel({
         ?.focus();
     }
   }, [loaded]);
-  if (!notebookId)
-    return (
-      <Modal label="New notebook" onClose={onClose}>
-        <form
-          className="stacked-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void run(async () => {
-              const id = await create({ name, description });
-              onCreated(id);
-            });
-          }}
-        >
-          <label>
-            Name
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              maxLength={100}
-            />
-          </label>
-          <label>
-            Description{" "}
-            <span className="muted">(also guides agents filing notes)</span>
-            <textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              maxLength={1000}
-            />
-          </label>
-          <button disabled={busy || !name.trim()}>Create notebook</button>
-          {error && (
-            <p role="alert" className="error">
-              {error}
-            </p>
-          )}
-        </form>
-      </Modal>
-    );
   const isOwner = notebook?.role === "owner";
   const existing = new Set((members ?? []).map((m) => m.principalId as string));
   return (
@@ -759,7 +604,6 @@ function NotebookPanel({
           <label>
             Name
             <input
-              ref={nameInput}
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
@@ -770,6 +614,7 @@ function NotebookPanel({
             Description{" "}
             <span className="muted">(also guides agents filing notes)</span>
             <textarea
+              ref={descriptionInput}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               maxLength={1000}
@@ -1785,7 +1630,6 @@ export default function Panels({
   focus,
   counts,
   onClose,
-  onNotebookCreated,
   onNotebookDeleting,
   onNotebookDeleted,
 }: {
@@ -1795,11 +1639,10 @@ export default function Panels({
   noteId?: string | undefined;
   notebookId?: string | undefined;
   text?: string | undefined;
-  focus?: "name" | "members" | undefined;
+  focus?: "description" | "members" | undefined;
   /** A notebook's notes on this device, for the deletion dialog. */
   counts?: { notes: number; trashed: number } | undefined;
   onClose?: () => void;
-  onNotebookCreated?: (id: string) => void;
   onNotebookDeleting?: (trash: boolean) => void;
   onNotebookDeleted?: (destinationId: string, trash: boolean) => void;
 }) {
@@ -1810,24 +1653,16 @@ export default function Panels({
       {panel === "account" && <AccountPanel notebooks={notebooks} />}
       {panel === "security" && <SecurityPanel auth={live.auth} />}
       {panel === "share" && noteId && (
-        <ShareNote noteId={noteId as Id<"notes">} onClose={close} />
-      )}
-      {panel === "move" && noteId && (
-        <MoveNote
-          noteId={noteId as Id<"notes">}
-          initialNotebookId={notebookId}
-          onClose={close}
-        />
+        <ShareNote noteId={noteId as Id<"notes">} />
       )}
       {panel === "info" && noteId && (
-        <NoteInfo noteId={noteId as Id<"notes">} text={text} onClose={close} />
+        <NoteInfo noteId={noteId as Id<"notes">} text={text} />
       )}
-      {panel === "notebook" && (
+      {panel === "notebook" && notebookId && (
         <NotebookPanel
-          notebookId={(notebookId ?? null) as Id<"notebooks"> | null}
+          notebookId={notebookId as Id<"notebooks">}
           focus={focus}
           onClose={close}
-          onCreated={onNotebookCreated ?? (() => {})}
         />
       )}
       {panel === "delete-notebook" && notebookId && (

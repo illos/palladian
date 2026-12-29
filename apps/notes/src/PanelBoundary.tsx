@@ -7,7 +7,12 @@ import { Component, type ReactNode } from "react";
  * sign-in while the cached notes stay readable (D83).
  */
 export class PanelBoundary extends Component<
-  { children: ReactNode; onSignedOut: () => void },
+  {
+    children: ReactNode;
+    onSignedOut: () => void;
+    /** Shown above the message, such as a page's way back. */
+    header?: ReactNode;
+  },
   { failed: boolean }
 > {
   override state = { failed: false };
@@ -21,16 +26,19 @@ export class PanelBoundary extends Component<
   override render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <div className="panel-failure" role="alert">
-        <p>This section could not load.</p>
-        <button
-          type="button"
-          className="secondary"
-          onClick={() => this.setState({ failed: false })}
-        >
-          Try again
-        </button>
-      </div>
+      <>
+        {this.props.header}
+        <div className="panel-failure" role="alert">
+          <p>This section could not load.</p>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => this.setState({ failed: false })}
+          >
+            Try again
+          </button>
+        </div>
+      </>
     );
   }
 }
