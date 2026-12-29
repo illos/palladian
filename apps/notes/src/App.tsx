@@ -24,7 +24,7 @@ import { copyInSession, serverAnswered } from "./in-session";
 import { CopyKeys, restoreCopy, type VersionCopies } from "./copy-keys";
 import { EditorSurface } from "./EditorSurface";
 import { Icon } from "./Icons";
-import { Appearance } from "./Appearance";
+import { ask } from "./ask";
 import { PanelBoundary } from "./PanelBoundary";
 import {
   MenuRows,
@@ -78,10 +78,7 @@ import {
   type ActionTarget,
 } from "./note-actions";
 import {
-  About,
-  SessionControls,
-  SettingsList,
-  settingsLabel,
+  SettingsPane,
   settingsRoute,
   settingsTabs,
   type SettingsTab,
@@ -1398,12 +1395,13 @@ export function App({
         }
         case "delete": {
           if (!live) return;
-          if (
-            !confirm(
-              `Delete “${target.title}” forever? Its entire history is removed and it cannot be restored.`,
-            )
-          )
-            return;
+          const current = sessionTicket();
+          const agreed = await ask({
+            title: `Delete “${target.title}” forever?`,
+            body: "Its entire history is removed and it cannot be restored.",
+            action: "Delete forever",
+          });
+          if (!agreed || !current()) return;
           await live.deleteForever(target.id);
           closeShown();
           return toast("Deleted forever");
@@ -1417,14 +1415,21 @@ export function App({
   /** Delete every note you own in Trash, one at a time. */
   async function emptyTrash(targets: NoteTarget[]) {
     if (!live || !targets.length) return;
-    if (
-      !confirm(
-        targets.length === 1
-          ? "Delete the note in Trash forever? Its history is removed too."
-          : `Delete all ${targets.length} notes in Trash forever? Their history is removed too.`,
-      )
-    )
-      return;
+    const current = sessionTicket();
+    const agreed = await ask(
+      targets.length === 1
+        ? {
+            title: "Delete the note in Trash forever?",
+            body: "Its history is removed too and it cannot be restored.",
+            action: "Delete forever",
+          }
+        : {
+            title: `Delete all ${targets.length} notes in Trash forever?`,
+            body: "Their history is removed too and they cannot be restored.",
+            action: "Delete all forever",
+          },
+    );
+    if (!agreed || !current()) return;
     let deleted = 0;
     for (const target of targets) {
       try {
@@ -1855,11 +1860,14 @@ export function App({
         client,
         noteId,
         notebookId,
-        (losing) =>
+        async (losing) =>
           current() &&
-          confirm(
-            `${losing.join(", ")} will lose access to this note. Move it to “${book.name}”?`,
-          ),
+          (await ask({
+            title: `Move it to “${book.name}”?`,
+            body: `${losing.join(", ")} will lose access to this note.`,
+            action: "Move",
+          })) &&
+          current(),
       );
       if (moved && current()) toast(`Moved to “${book.name}”`);
     } catch (failure) {
@@ -2029,8 +2037,12 @@ export function App({
   }
   /** In the tap itself, or an iPhone does not raise the keyboard. */
   function openSearch() {
-    flushSync(() => setSearching(true));
+    flushSync(() => {
+      setViewState("notes");
+      setSearching(true);
+    });
     search.current?.focus();
+    leaveSettings();
   }
 
   const navCurrent: NavCurrent =
@@ -2995,7 +3007,9 @@ export function App({
             onChange={(event) => {
               const chosen = event.target.files?.[0];
               event.target.value = "";
-              if (chosen) void makeFileNote(chosen);
+              if (!chosen) return;
+              void makeFileNote(chosen);
+              leaveSettings();
             }}
           />
         )}
@@ -3152,36 +3166,34 @@ export function App({
           {pageShown && notePage(pageShown)}
         </section>
         <section className="settings-region" hidden={view !== "settings"}>
-          <header className="settings-pane-header">
-            {shownTab === null ? (
-              <button className="back-button" onClick={leaveSettings}>
-                <Icon name="back" size={18} />
-                Notes
-              </button>
-            ) : (
-              <button className="back-button" onClick={settingsHome}>
-                <Icon name="back" size={18} />
-                Settings
-              </button>
-            )}
-            <h2>{shownTab ? settingsLabel(shownTab) : "Settings"}</h2>
-          </header>
           {view === "settings" && (
-            <div className="settings-pane-body">
-              {shownTab === null ? (
-                <SettingsList onOpen={(tab) => openSettings(tab)} />
-              ) : shownTab === "appearance" ? (
-                <Appearance />
-              ) : shownTab === "about" ? (
-                <About />
-              ) : (
-                <>
-                  {live && liveReady ? (
-                    <PanelBoundary
-                      key={shownTab}
-                      onSignedOut={() => session.retry()}
-                    >
-                      <Suspense fallback={<p>Loading…</p>}>
+            <>
+              {phone && (
+                <PhoneTopBar notebook={sectionTitle}>{syncDot}</PhoneTopBar>
+              )}
+              <div className="settings-scroll">
+                <SettingsPane
+                  key={shownTab}
+                  tab={shownTab}
+                  phone={phone}
+                  session={{
+                    status: sessionStatus,
+                    connected: sessionStatus === statusLabels.ready,
+                    detail: snapshot.error ?? null,
+                    canSignOut: permitted,
+                    onRetry: () => session.retry(),
+                    onSignOut: () => session.logout(),
+                  }}
+                  onOpen={openSettings}
+                  onUp={shownTab === null ? leaveSettings : settingsHome}
+                >
+                  {live &&
+                  liveReady &&
+                  shownTab &&
+                  shownTab !== "appearance" &&
+                  shownTab !== "about" ? (
+                    <PanelBoundary onSignedOut={() => session.retry()}>
+                      <Suspense fallback={<p className="muted">Loading…</p>}>
                         <Panels
                           live={live}
                           panel={shownTab}
@@ -3190,24 +3202,30 @@ export function App({
                       </Suspense>
                     </PanelBoundary>
                   ) : (
-                    <p className="muted">
+                    <p className="settings-offline">
                       {shownTab === "account"
                         ? "Connect to the server to change your name, default notebook and Trash settings."
                         : "Connect to the server to manage this."}
                     </p>
                   )}
-                  {shownTab === "account" && (
-                    <SessionControls
-                      status={sessionStatus}
-                      detail={snapshot.error ?? null}
-                      canSignOut={permitted}
-                      onRetry={() => session.retry()}
-                      onSignOut={() => session.logout()}
-                    />
-                  )}
-                </>
+                </SettingsPane>
+              </div>
+              {phone && (
+                <PhoneBottomBar
+                  sheet={navSheet}
+                  canCreate={permitted && section.kind !== "trash"}
+                  onNew={() => {
+                    leaveSettings();
+                    void createNote();
+                  }}
+                  onSearch={openSearch}
+                  onUpload={
+                    fileNotesOn ? () => fileNoteInput.current?.click() : null
+                  }
+                  uploadBlocked={!!fileNoteBlocked}
+                />
               )}
-            </div>
+            </>
           )}
         </section>
       </main>
@@ -3259,7 +3277,7 @@ export function App({
       )}
       {phone && (
         <>
-          {view === "notes" && <NavHandle sheet={navSheet} />}
+          <NavHandle sheet={navSheet} />
           <NavSheet sheet={navSheet} covered={menuInSheet}>
             {navigation}
           </NavSheet>

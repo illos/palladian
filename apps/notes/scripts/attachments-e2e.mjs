@@ -780,7 +780,7 @@ try {
 
   begin("sign-out");
   await b.getByRole("button", { name: "Settings", exact: true }).click();
-  await b.getByRole("button", { name: "Sign out…" }).click();
+  await b.getByRole("button", { name: "Sign out", exact: true }).click();
   await b.getByRole("button", { name: "Sign out of this device" }).click();
   await expect.poll(() => cachedObjects(b), { timeout: 20_000 }).toEqual([]);
   assert.ok(

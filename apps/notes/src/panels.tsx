@@ -21,7 +21,15 @@ import type { AuthClient } from "./auth-service";
 import type { LiveController } from "./live";
 import { transportError } from "./live";
 import { deviceName, passkeyOffer, passkeysSupported } from "./passkeys";
+import { ask } from "./ask";
 import { previewMatches } from "./notebook-actions";
+import {
+  SettingsRow,
+  SettingsRowButton,
+  SettingsSection,
+  SettingsSelect,
+  SettingsSwitch,
+} from "./SettingsRows";
 import { PasswordInput } from "./SignIn";
 
 type Panel =
@@ -433,14 +441,15 @@ function PublicLink({ noteId }: { noteId: Id<"notes"> }) {
                   type="button"
                   className="secondary"
                   disabled={busy}
-                  onClick={() => {
-                    if (
-                      confirm(
-                        "Replace the link? The current link will stop working permanently.",
-                      )
+                  onClick={() =>
+                    void ask({
+                      title: "Replace the link?",
+                      body: "The current link will stop working permanently.",
+                      action: "Replace link",
+                    }).then(
+                      (agreed) => agreed && run(() => replace({ noteId })),
                     )
-                      void run(() => replace({ noteId }));
-                  }}
+                  }
                 >
                   Replace link
                 </button>
@@ -918,6 +927,12 @@ const delegationLabels = {
   publish: "Publish my notes",
 } as const;
 
+const agentRoles = [
+  { value: "none", label: "No access" },
+  { value: "read", label: "Can read" },
+  { value: "edit", label: "Can edit" },
+] as const;
+
 function AgentsPanel({ notebooks }: { notebooks: CachedNotebook[] }) {
   const agents = useQuery(api.connections.mine, {});
   const revoke = useMutation(api.connections.revoke);
@@ -930,17 +945,16 @@ function AgentsPanel({ notebooks }: { notebooks: CachedNotebook[] }) {
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
   const owned = notebooks.filter((n) => n.role === "owner");
   return (
-    <div className="agents-panel">
-      <section className="connect-help">
-        <h3>Connect an agent</h3>
-        <p>
+    <>
+      <SettingsSection title="Connect an agent">
+        <p className="settings-hint">
           Add Palladian as a custom connector in Claude, ChatGPT, Claude Code or
           Codex using this address. You will sign in here and choose which
           notebooks the agent may use.
         </p>
         <code className="connector-url">{location.origin}/mcp</code>
-      </section>
-      {agents === undefined && <p>Loading…</p>}
+      </SettingsSection>
+      {agents === undefined && <p className="muted">Loading…</p>}
       {agents?.length === 0 && (
         <p className="muted">No agents connected yet.</p>
       )}
@@ -950,198 +964,176 @@ function AgentsPanel({ notebooks }: { notebooks: CachedNotebook[] }) {
           agent.notebooks.map((n) => [n.notebookId as string, n.role]),
         );
         return (
-          <section key={agent.agentId} className="agent-card">
-            <header>
-              {renaming?.id === agent.agentId ? (
-                <form
-                  className="inline-form"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void run(() =>
-                      updateAgent({
-                        agentId: agent.agentId,
-                        name: renaming.name,
-                      }),
-                    ).then((done) => done && setRenaming(null));
-                  }}
+          <SettingsSection key={agent.agentId} label={agent.name}>
+            {renaming?.id === agent.agentId ? (
+              <form
+                className="settings-row"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void run(() =>
+                    updateAgent({
+                      agentId: agent.agentId,
+                      name: renaming.name,
+                    }),
+                  ).then((done) => done && setRenaming(null));
+                }}
+              >
+                <input
+                  className="settings-input"
+                  aria-label="Agent name"
+                  value={renaming.name}
+                  maxLength={60}
+                  autoFocus
+                  onChange={(event) =>
+                    setRenaming({ id: agent.agentId, name: event.target.value })
+                  }
+                />
+                <button className="settings-row-action" disabled={busy}>
+                  Save
+                </button>
+                <button
+                  type="button"
+                  className="settings-row-action"
+                  onClick={() => setRenaming(null)}
                 >
-                  <input
-                    aria-label="Agent name"
-                    value={renaming.name}
-                    maxLength={60}
-                    autoFocus
-                    onChange={(event) =>
-                      setRenaming({
-                        id: agent.agentId,
-                        name: event.target.value,
-                      })
-                    }
-                  />
-                  <button disabled={busy}>Save</button>
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() => setRenaming(null)}
-                  >
-                    Cancel
-                  </button>
-                </form>
-              ) : (
-                <>
-                  <h3>{agent.name}</h3>
-                  <button
-                    type="button"
-                    className="link-button"
-                    aria-label={`Rename ${agent.name}`}
-                    onClick={() =>
-                      setRenaming({ id: agent.agentId, name: agent.name })
-                    }
-                  >
-                    Rename
-                  </button>
-                </>
-              )}
-              <span className="muted">
-                {agent.disabled
-                  ? "Paused"
-                  : active.length
-                    ? `${active.length} active connection${active.length > 1 ? "s" : ""}`
-                    : "Not connected"}
-              </span>
-            </header>
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={agent.disabled}
-                disabled={busy}
-                onChange={(event) =>
-                  void run(() =>
-                    updateAgent({
-                      agentId: agent.agentId,
-                      disabled: event.target.checked,
-                    }),
-                  )
+                  Cancel
+                </button>
+              </form>
+            ) : (
+              <SettingsRow
+                label={<strong>{agent.name}</strong>}
+                meta={
+                  agent.disabled
+                    ? "Paused"
+                    : active.length
+                      ? `${active.length} active connection${active.length > 1 ? "s" : ""}`
+                      : "Not connected"
                 }
-              />
-              Pause this agent: it cannot read or change anything until you turn
-              this off
-            </label>
+              >
+                <button
+                  type="button"
+                  className="settings-row-action"
+                  aria-label={`Rename ${agent.name}`}
+                  onClick={() =>
+                    setRenaming({ id: agent.agentId, name: agent.name })
+                  }
+                >
+                  Rename
+                </button>
+              </SettingsRow>
+            )}
+            <SettingsSwitch
+              label="Pause this agent"
+              meta="It cannot read or change anything until you turn this off."
+              checked={agent.disabled}
+              disabled={busy}
+              onChange={(disabled) =>
+                void run(() =>
+                  updateAgent({ agentId: agent.agentId, disabled }),
+                )
+              }
+            />
             <h4>Notebooks</h4>
-            <ul className="member-list">
-              {owned.map((notebook) => (
-                <li key={notebook.id}>
-                  <span>{notebook.name}</span>
-                  <select
-                    aria-label={`${agent.name} access to ${notebook.name}`}
-                    value={shared.get(notebook.id) ?? "none"}
-                    disabled={busy}
-                    onChange={(event) =>
-                      void run(() =>
-                        setMember({
-                          notebookId: notebook.id as Id<"notebooks">,
-                          principalId: agent.agentId,
-                          role:
-                            event.target.value === "none"
-                              ? null
-                              : (event.target.value as Role),
-                        }),
-                      )
-                    }
-                  >
-                    <option value="none">No access</option>
-                    <option value="read">Can read</option>
-                    <option value="edit">Can edit</option>
-                  </select>
-                </li>
-              ))}
-            </ul>
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={agent.autoShareRole !== null}
+            {owned.map((notebook) => (
+              <SettingsSelect
+                key={notebook.id}
+                label={notebook.name}
+                name={`${agent.name} access to ${notebook.name}`}
+                value={shared.get(notebook.id) ?? "none"}
+                options={agentRoles}
                 disabled={busy}
-                onChange={(event) =>
+                onChange={(role) =>
                   void run(() =>
-                    updateAgent({
-                      agentId: agent.agentId,
-                      autoShareRole: event.target.checked ? "edit" : null,
+                    setMember({
+                      notebookId: notebook.id as Id<"notebooks">,
+                      principalId: agent.agentId,
+                      role: role === "none" ? null : (role as Role),
                     }),
                   )
                 }
               />
-              Also share notebooks I create later
-            </label>
+            ))}
+            <SettingsSwitch
+              label="Also share notebooks I create later"
+              checked={agent.autoShareRole !== null}
+              disabled={busy}
+              onChange={(on) =>
+                void run(() =>
+                  updateAgent({
+                    agentId: agent.agentId,
+                    autoShareRole: on ? "edit" : null,
+                  }),
+                )
+              }
+            />
             <h4>May also</h4>
             {(
               Object.keys(delegationLabels) as (keyof typeof delegationLabels)[]
             ).map((key) => (
-              <label key={key} className="checkbox-row">
-                <input
-                  type="checkbox"
-                  checked={agent.delegations.includes(key)}
-                  disabled={busy}
-                  onChange={(event) =>
-                    void run(() =>
-                      updateAgent({
-                        agentId: agent.agentId,
-                        delegations: event.target.checked
-                          ? [...agent.delegations, key]
-                          : agent.delegations.filter((d) => d !== key),
-                      }),
-                    )
-                  }
-                />
-                {delegationLabels[key]}
-              </label>
+              <SettingsSwitch
+                key={key}
+                label={delegationLabels[key]}
+                checked={agent.delegations.includes(key)}
+                disabled={busy}
+                onChange={(on) =>
+                  void run(() =>
+                    updateAgent({
+                      agentId: agent.agentId,
+                      delegations: on
+                        ? [...agent.delegations, key]
+                        : agent.delegations.filter((d) => d !== key),
+                    }),
+                  )
+                }
+              />
             ))}
             <h4>Connections</h4>
-            <ul className="member-list">
+            <ul>
               {agent.connections.map((connection) => (
-                <li key={connection.id}>
-                  <span>
-                    {connection.clientName} · {connection.redirectHost} ·{" "}
-                    {new Date(connection.createdAt).toLocaleDateString()}
-                  </span>
-                  {connection.revokedAt === null ? (
-                    disconnecting === connection.id ? (
-                      <span className="button-row">
-                        <button
-                          type="button"
-                          className="danger"
-                          disabled={busy}
-                          onClick={() =>
-                            void run(() =>
-                              revoke({ connectionId: connection.id }),
-                            ).then(() => setDisconnecting(null))
-                          }
-                        >
-                          Disconnect
-                        </button>
-                        <button
-                          type="button"
-                          className="secondary"
-                          onClick={() => setDisconnecting(null)}
-                        >
-                          Keep
-                        </button>
-                      </span>
-                    ) : (
+                <SettingsRow
+                  as="li"
+                  key={connection.id}
+                  label={connection.clientName}
+                  meta={`${connection.redirectHost} · ${new Date(connection.createdAt).toLocaleDateString()}`}
+                >
+                  {connection.revokedAt !== null ? (
+                    <span className="settings-row-value">Disconnected</span>
+                  ) : disconnecting === connection.id ? (
+                    <>
                       <button
                         type="button"
-                        className="secondary"
+                        className="settings-row-action danger-text"
                         disabled={busy}
-                        onClick={() => setDisconnecting(connection.id)}
+                        onClick={() =>
+                          void run(() =>
+                            revoke({ connectionId: connection.id }),
+                          ).then(() => setDisconnecting(null))
+                        }
                       >
-                        Disconnect…
+                        Disconnect
                       </button>
-                    )
+                      <button
+                        type="button"
+                        className="settings-row-action"
+                        onClick={() => setDisconnecting(null)}
+                      >
+                        Keep
+                      </button>
+                    </>
                   ) : (
-                    <span className="muted">Disconnected</span>
+                    <button
+                      type="button"
+                      className="settings-row-action"
+                      disabled={busy}
+                      onClick={() => setDisconnecting(connection.id)}
+                    >
+                      Disconnect…
+                    </button>
                   )}
-                </li>
+                </SettingsRow>
               ))}
             </ul>
-          </section>
+          </SettingsSection>
         );
       })}
       {error && (
@@ -1149,7 +1141,7 @@ function AgentsPanel({ notebooks }: { notebooks: CachedNotebook[] }) {
           {error}
         </p>
       )}
-    </div>
+    </>
   );
 }
 
@@ -1205,138 +1197,142 @@ function SecuritySection({ auth, email }: { auth: AuthClient; email: string }) {
         );
     });
   return (
-    <section className="member-list security-section">
-      <h3>Sign-in &amp; security</h3>
-      <h4>Passkeys</h4>
-      <p className="muted">
-        Sign in with Face ID, Touch ID or your device passcode instead of your
-        password.
-      </p>
-      {passkeys?.length === 0 && <p className="muted">No passkeys yet.</p>}
-      <ul>
-        {passkeys?.map((passkey) => (
-          <li key={passkey.id}>
-            <span>
-              {passkey.name || "Passkey"} · added{" "}
-              {new Date(passkey.createdAt).toLocaleDateString()}
-              {passkey.backedUp ? " · synced" : ""}
-            </span>
-            {removing === passkey.id ? (
-              <span className="button-row">
+    <>
+      <SettingsSection title="Passkeys">
+        <p className="settings-hint">
+          Sign in with Face ID, Touch ID or your device passcode instead of your
+          password.
+        </p>
+        <ul>
+          {passkeys?.map((passkey) => (
+            <SettingsRow
+              as="li"
+              key={passkey.id}
+              label={passkey.name || "Passkey"}
+              meta={`Added ${new Date(passkey.createdAt).toLocaleDateString()}${passkey.backedUp ? " · synced" : ""}`}
+            >
+              {removing === passkey.id ? (
+                <>
+                  <button
+                    type="button"
+                    className="settings-row-action danger-text"
+                    disabled={busy}
+                    onClick={() =>
+                      void act(async () => {
+                        const result = await auth.passkey.deletePasskey({
+                          id: passkey.id,
+                        });
+                        if (result.error)
+                          setError("The passkey could not be removed.");
+                        setRemoving(null);
+                        await load();
+                      })
+                    }
+                  >
+                    Remove
+                  </button>
+                  <button
+                    type="button"
+                    className="settings-row-action"
+                    onClick={() => setRemoving(null)}
+                  >
+                    Keep
+                  </button>
+                </>
+              ) : (
                 <button
                   type="button"
+                  className="settings-row-action"
                   disabled={busy}
-                  onClick={() =>
-                    void act(async () => {
-                      const result = await auth.passkey.deletePasskey({
-                        id: passkey.id,
-                      });
-                      if (result.error)
-                        setError("The passkey could not be removed.");
-                      setRemoving(null);
-                      await load();
-                    })
-                  }
+                  onClick={() => setRemoving(passkey.id)}
                 >
-                  Remove
+                  Remove…
                 </button>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => setRemoving(null)}
-                >
-                  Keep
-                </button>
-              </span>
-            ) : (
-              <button
-                type="button"
-                className="secondary"
-                disabled={busy}
-                onClick={() => setRemoving(passkey.id)}
-              >
-                Remove…
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      {confirming ? (
-        <form
-          className="stacked-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void act(async () => {
-              const result = await auth.signIn.email({ email, password });
-              if (result.error) {
-                setError("That password is not right.");
-                return;
-              }
-              setPassword("");
-              setConfirming(false);
-              await add();
-            });
-          }}
-        >
-          <PasswordInput
-            label="Confirm your password to add a passkey"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-            required
-          />
-          <div className="button-row">
-            <button disabled={busy}>Continue</button>
+              )}
+            </SettingsRow>
+          ))}
+        </ul>
+        {confirming ? (
+          <form
+            className="settings-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void act(async () => {
+                const result = await auth.signIn.email({ email, password });
+                if (result.error) {
+                  setError("That password is not right.");
+                  return;
+                }
+                setPassword("");
+                setConfirming(false);
+                await add();
+              });
+            }}
+          >
+            <PasswordInput
+              label="Confirm your password to add a passkey"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              required
+            />
+            <button className="settings-action primary" disabled={busy}>
+              Continue
+            </button>
             <button
               type="button"
-              className="secondary"
+              className="settings-action"
               onClick={() => setConfirming(false)}
             >
               Cancel
             </button>
-          </div>
-        </form>
-      ) : (
-        passkeysSupported() && (
-          <button type="button" disabled={busy} onClick={() => void add()}>
-            Add a passkey on this device
-          </button>
-        )
+          </form>
+        ) : (
+          passkeysSupported() && (
+            <SettingsRowButton
+              label="Add a passkey on this device"
+              disabled={busy}
+              onClick={() => void add()}
+            />
+          )
+        )}
+      </SettingsSection>
+      <SettingsSection title="Password">
+        <SettingsRowButton
+          label="Email me a password link"
+          disabled={busy}
+          onClick={() =>
+            void act(async () => {
+              const result = await auth.requestPasswordReset({ email });
+              if (result.error)
+                setError(
+                  result.error.status === 429
+                    ? "Too many requests. Wait a few minutes and try again."
+                    : "The email could not be requested.",
+                );
+              else
+                setMessage(
+                  `We emailed a link to ${email}. It works once, for one hour.`,
+                );
+            })
+          }
+        />
+        <p className="settings-hint">
+          The link lets you choose a new password. Changing it signs out your
+          other devices.
+        </p>
+      </SettingsSection>
+      {message && (
+        <p className="settings-notice" role="status">
+          {message}
+        </p>
       )}
-      <h4>Password</h4>
-      <p className="muted">
-        To change your password, we email you a link. Changing it signs out your
-        other devices.
-      </p>
-      <button
-        type="button"
-        className="secondary"
-        disabled={busy}
-        onClick={() =>
-          void act(async () => {
-            const result = await auth.requestPasswordReset({ email });
-            if (result.error)
-              setError(
-                result.error.status === 429
-                  ? "Too many requests. Wait a few minutes and try again."
-                  : "The email could not be requested.",
-              );
-            else
-              setMessage(
-                `We emailed a link to ${email}. It works once, for one hour.`,
-              );
-          })
-        }
-      >
-        Email me a password link
-      </button>
-      {message && <p role="status">{message}</p>}
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-    </section>
+    </>
   );
 }
 
@@ -1366,32 +1362,33 @@ function DevicesSection() {
   const others = devices.filter((device) => !device.current);
   const complete = status === "Exhausted";
   return (
-    <section className="member-list security-section devices-section">
-      <h3>Signed-in devices</h3>
-      <p className="muted">
+    <SettingsSection title="Signed-in devices" className="devices-section">
+      <p className="settings-hint">
         Signing a device out ends its session at once. It keeps the notes it
         already downloaded and asks to sign in again before it can sync.
       </p>
-      {status === "LoadingFirstPage" && <p>Loading…</p>}
+      {status === "LoadingFirstPage" && <p className="muted">Loading…</p>}
       <ul>
         {devices.map((device) => (
-          <li key={device.id}>
-            <span>
-              <strong>
+          <SettingsRow
+            as="li"
+            key={device.id}
+            label={
+              <>
                 {device.label}
-                {device.current ? " · This device" : ""}
-              </strong>
-              <small className="muted">
-                Signed in {shortDate(device.signedInAt)} · active{" "}
-                {shortDate(device.lastActiveAt)}
-              </small>
-            </span>
+                {device.current && (
+                  <span className="settings-row-here"> · This device</span>
+                )}
+              </>
+            }
+            meta={`Signed in ${shortDate(device.signedInAt)} · active ${shortDate(device.lastActiveAt)}`}
+          >
             {!device.current &&
               (confirming === device.id ? (
-                <span className="button-row">
+                <>
                   <button
                     type="button"
-                    className="danger"
+                    className="settings-row-action danger-text"
                     disabled={busy}
                     onClick={() =>
                       void run(() => revoke({ id: device.id })).then(() =>
@@ -1403,16 +1400,16 @@ function DevicesSection() {
                   </button>
                   <button
                     type="button"
-                    className="secondary"
+                    className="settings-row-action"
                     onClick={() => setConfirming(null)}
                   >
                     Keep
                   </button>
-                </span>
+                </>
               ) : (
                 <button
                   type="button"
-                  className="secondary"
+                  className="settings-row-action"
                   disabled={busy}
                   aria-label={`Sign out ${device.label}`}
                   onClick={() => setConfirming(device.id)}
@@ -1420,24 +1417,21 @@ function DevicesSection() {
                   Sign out…
                 </button>
               ))}
-          </li>
+          </SettingsRow>
         ))}
       </ul>
       {status === "CanLoadMore" && (
-        <button
-          type="button"
-          className="secondary"
+        <SettingsRowButton
+          label="Show more devices"
           onClick={() => loadMore(50)}
-        >
-          Show more devices
-        </button>
+        />
       )}
       {(others.length > 1 || (!complete && status !== "LoadingFirstPage")) &&
         (confirming === "others" ? (
-          <span className="button-row">
+          <>
             <button
               type="button"
-              className="danger"
+              className="settings-action danger-text"
               disabled={busy}
               onClick={() =>
                 void run(async () => {
@@ -1471,42 +1465,54 @@ function DevicesSection() {
             </button>
             <button
               type="button"
-              className="secondary"
+              className="settings-action"
               onClick={() => setConfirming(null)}
             >
               Keep
             </button>
-          </span>
+          </>
         ) : (
           <button
             type="button"
-            className="secondary"
+            className="settings-action everywhere"
             disabled={busy}
             onClick={() => setConfirming("others")}
           >
             Sign out all other devices…
           </button>
         ))}
-      {notice && <p role="status">{notice}</p>}
+      {notice && (
+        <p className="settings-notice" role="status">
+          {notice}
+        </p>
+      )}
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-    </section>
+    </SettingsSection>
   );
 }
 
 function SecurityPanel({ auth }: { auth: AuthClient }) {
   const me = useQuery(api.account.me, {});
-  if (me === undefined) return <p>Loading…</p>;
+  if (me === undefined) return <p className="muted">Loading…</p>;
   return (
-    <div className="account-panel">
+    <>
       {me?.email && <SecuritySection auth={auth} email={me.email} />}
       <DevicesSection />
-    </div>
+    </>
   );
 }
+
+const trashDays = [
+  { value: "1", label: "1 day" },
+  { value: "7", label: "1 week" },
+  { value: "30", label: "30 days" },
+  { value: "90", label: "90 days" },
+  { value: "0", label: "Forever" },
+] as const;
 
 function AccountPanel({ notebooks }: { notebooks: CachedNotebook[] }) {
   const me = useQuery(api.account.me, {});
@@ -1521,102 +1527,94 @@ function AccountPanel({ notebooks }: { notebooks: CachedNotebook[] }) {
   useEffect(() => {
     if (me) setName(me.name);
   }, [me?.id]);
+  if (!me) return <p className="muted">Loading…</p>;
   return (
-    <div className="account-panel">
-      {me && (
+    <>
+      <SettingsSection label="Account">
         <form
-          className="stacked-form"
+          className="settings-row"
           onSubmit={(event) => {
             event.preventDefault();
             void run(() => rename({ name }));
           }}
         >
-          <label>
+          <label htmlFor="account-name" className="settings-row-label">
             Name
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={100}
-            />
           </label>
-          <p className="muted">Signed in as {me.email}</p>
-          <button disabled={busy}>Save</button>
+          <input
+            id="account-name"
+            className="settings-input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={100}
+          />
+          {name !== me.name && (
+            <button className="settings-row-action" disabled={busy}>
+              Save
+            </button>
+          )}
         </form>
-      )}
-      {me && owned.length > 0 && (
-        <label className="stacked-form">
-          New notes from All Notes go to
-          <select
+        <div className="settings-row">
+          <span className="settings-row-label">Email</span>
+          <span className="settings-row-value">{me.email}</span>
+        </div>
+        {owned.length > 0 && (
+          <SettingsSelect
+            label="New notes from All Notes go to"
             value={me.defaultNotebookId ?? ""}
+            options={owned.map((notebook) => ({
+              value: notebook.id,
+              label: notebook.name,
+            }))}
             disabled={busy}
-            onChange={(event) =>
-              void run(() =>
-                setDefault({
-                  notebookId: event.target.value as Id<"notebooks">,
-                }),
-              )
+            onChange={(id) =>
+              void run(() => setDefault({ notebookId: id as Id<"notebooks"> }))
             }
-          >
-            {me.defaultNotebookId === null && (
-              <option value="" disabled>
-                Choose a notebook
-              </option>
-            )}
-            {owned.map((notebook) => (
-              <option key={notebook.id} value={notebook.id}>
-                {notebook.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {me && (
-        <label className="stacked-form">
-          Keep notes in Trash for
-          <select
-            value={me.trashRetentionDays}
-            disabled={busy}
-            onChange={(event) =>
-              void run(() => setRetention({ days: Number(event.target.value) }))
-            }
-          >
-            <option value={1}>1 day</option>
-            <option value={7}>1 week</option>
-            <option value={30}>30 days</option>
-            <option value={90}>90 days</option>
-            <option value={0}>Forever (empty manually)</option>
-          </select>
-        </label>
-      )}
-      <section className="member-list">
-        <h3>Pending invitations</h3>
-        {pending?.length === 0 && <p className="muted">None.</p>}
-        <ul>
-          {pending?.map((invitation) => (
-            <li key={invitation.id}>
-              <span>
-                {invitation.email} · expires{" "}
-                {new Date(invitation.expiresAt).toLocaleDateString()}
-              </span>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void run(() => revokeInvite({ invitationId: invitation.id }))
-                }
+          />
+        )}
+        <SettingsSelect
+          label="Keep notes in Trash for"
+          value={String(me.trashRetentionDays)}
+          options={trashDays}
+          disabled={busy}
+          onChange={(days) =>
+            void run(() => setRetention({ days: Number(days) }))
+          }
+        />
+      </SettingsSection>
+      {!!pending?.length && (
+        <SettingsSection title="Pending invitations">
+          <ul>
+            {pending.map((invitation) => (
+              <SettingsRow
+                as="li"
+                key={invitation.id}
+                label={invitation.email}
+                meta={`Expires ${new Date(invitation.expiresAt).toLocaleDateString()}`}
               >
-                Revoke
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
+                <button
+                  type="button"
+                  className="settings-row-action"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(() =>
+                      revokeInvite({ invitationId: invitation.id }),
+                    )
+                  }
+                >
+                  Revoke
+                </button>
+              </SettingsRow>
+            ))}
+          </ul>
+        </SettingsSection>
+      )}
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-    </div>
+    </>
   );
 }
 

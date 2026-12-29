@@ -703,7 +703,8 @@ textarea:focus-visible {
   font-size: 0.85rem;
 }
 .settings-rail h1 {
-  margin: 0 4px 20px;
+  margin: 0 4px 12px;
+  line-height: 1.5;
   font-size: 20px;
   font-weight: 600;
 }
@@ -719,6 +720,9 @@ textarea:focus-visible {
   font-size: 0.95rem;
   text-align: left;
 }
+.settings-tab + .settings-tab {
+  margin-top: 2px;
+}
 .settings-tab:hover {
   background: var(--sel);
 }
@@ -732,25 +736,6 @@ textarea:focus-visible {
 }
 .settings-tab.active svg {
   color: var(--accent);
-}
-.settings-pane-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 20px 30px 16px;
-  border-bottom: 1px solid var(--border);
-}
-.settings-pane-header h2 {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 600;
-  color: var(--ink);
-}
-.settings-pane-body {
-  padding: 22px 30px 44px;
-}
-.settings-pane-body > * {
-  max-width: 560px;
 }
 .navigation,
 .note-list,
@@ -1212,12 +1197,6 @@ textarea:focus-visible {
     border-top: 1px solid var(--border);
     z-index: 5;
   }
-  .settings-pane-header {
-    padding: calc(12px + env(safe-area-inset-top)) 20px 12px;
-  }
-  .settings-pane-body {
-    padding: 22px 20px 44px;
-  }
 }
 /* Toolbar groups follow the Deltos fine-line control strip. */
 .editor-tool-group {
@@ -1449,21 +1428,13 @@ textarea:focus-visible {
   color: var(--ink);
   overflow-wrap: anywhere;
 }
-.panel-dialog h3,
-.agents-panel h3,
-.account-panel h3 {
+.panel-dialog h3 {
   font-size: 13px;
   font-family: var(--mono);
   text-transform: uppercase;
   letter-spacing: 0.6px;
   color: var(--secondary);
   margin: 18px 0 6px;
-}
-.agent-card h4 {
-  font-size: 12px;
-  color: var(--secondary);
-  margin: 14px 0 4px;
-  font-weight: 500;
 }
 .member-list ul,
 ul.member-list {
@@ -1496,7 +1467,6 @@ ul.member-list {
 .stacked-form input,
 .stacked-form textarea,
 .stacked-form select,
-.agents-panel select,
 .add-member select,
 .add-member input,
 .invite-link input {
@@ -1520,8 +1490,6 @@ ul.member-list {
 .stacked-form button,
 .add-member button,
 .invite-link button,
-.agents-panel button,
-.account-panel > button,
 .standalone-card button:not(.link-button):not(.reveal) {
   background: var(--accent);
   color: var(--on-accent);
@@ -1580,31 +1548,6 @@ ul.member-list {
   font-size: 14px;
   padding: 3px 0;
 }
-.agents-panel,
-.account-panel {
-  display: grid;
-  gap: 14px;
-  max-width: 640px;
-}
-.agent-card,
-.connect-help {
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 14px 16px;
-}
-.agent-card header {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-}
-.agent-card header h3 {
-  margin: 0;
-  text-transform: none;
-  font-family: var(--ff);
-  font-size: 16px;
-  letter-spacing: 0;
-  color: var(--ink);
-}
 .connector-url {
   display: block;
   font-family: var(--mono);
@@ -1654,33 +1597,6 @@ ul.member-list {
 .button-row {
   display: flex;
   gap: 10px;
-}
-.security-section h4 {
-  margin: 14px 0 2px;
-  font-size: 14px;
-  color: var(--ink);
-}
-.security-section > p {
-  margin: 0 0 8px;
-}
-.security-section button:not(.reveal) {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-radius: 8px;
-  padding: 7px 14px;
-  font-weight: 500;
-}
-.security-section button.secondary {
-  background: transparent;
-  color: var(--ink);
-  border: 1px solid var(--border);
-}
-.security-section > button {
-  margin-top: 8px;
-}
-.security-section [role="status"] {
-  margin: 10px 0 0;
-  font-size: 14px;
 }
 
 /* ---- Signing in ---- */
@@ -1876,148 +1792,434 @@ ul.member-list {
   font-weight: 500;
 }
 
-/* ---- Settings: phone list, sections and About ---- */
-.settings-list {
-  display: grid;
-  gap: 22px;
+/* ---- Settings, as in Deltos: plain rows between hairlines ---- */
+.settings-header {
+  padding: 20px 30px 16px;
+  border-bottom: 1px solid var(--border);
 }
-.settings-group {
+.settings-header h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.settings-body {
+  padding: 22px 30px 44px;
+}
+.settings-body > * {
+  max-width: 560px;
+}
+.settings-list {
+  border-top: 1px solid var(--border);
+}
+.settings-list button {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  padding: 0.95rem 0.25rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  font-size: 1.03rem;
+  color: var(--ink);
+  touch-action: manipulation;
+}
+.settings-list button:active {
+  background: var(--sel);
+}
+.settings-list span {
+  flex: 1;
+}
+.settings-list svg:first-child {
+  color: var(--accent);
+}
+.settings-list svg:last-child {
+  color: var(--faint);
+}
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 1.5rem;
+  border-top: 1px solid var(--border);
+}
+.settings-section h3,
+.settings-section h4 {
+  margin: 0;
+  padding: 0.85rem 0 0.5rem;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.settings-section ul {
   list-style: none;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--paper);
-  overflow: hidden;
 }
-.settings-group li + li {
-  border-top: 1px solid var(--border);
+.settings-section dl {
+  margin: 0;
 }
 .settings-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 0.75rem;
   width: 100%;
-  min-height: 50px;
-  padding: 12px 14px;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--border);
   text-align: left;
+}
+.settings-row:last-child:not(li, dl > *) {
+  border-bottom: 0;
+}
+button.settings-row {
+  touch-action: manipulation;
+}
+button.settings-row:active {
+  background: var(--border);
+}
+.settings-row:disabled {
+  opacity: 0.5;
+}
+.settings-row-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.settings-row-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+}
+.settings-row-label strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.settings-row-meta {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--secondary);
+}
+.settings-row-here,
+.settings-row-value {
+  font-size: 0.85rem;
+  color: var(--secondary);
+}
+.settings-row-value {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.settings-row-value.mono {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+}
+.settings-row-chevron {
+  flex-shrink: 0;
+  font-size: 1rem;
+  color: var(--secondary);
+}
+.settings-select {
+  position: relative;
+}
+/* The list itself: over the whole row, unseen. */
+.settings-select select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  /* 16px keeps iOS Safari from zooming in. */
+  font-size: 16px;
+}
+.settings-select:has(select:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.settings-select:has(select:disabled) {
+  opacity: 0.5;
+}
+.settings-input {
+  flex: 1;
+  min-width: 0;
+  /* A row with a field is as tall as the others. */
+  margin: -0.3rem 0;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  background: transparent;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+.settings-row-label + .settings-input {
+  text-align: right;
+}
+.settings-row-action {
+  flex-shrink: 0;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+.settings-row-action:active {
+  background: var(--border);
+}
+.settings-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 42px;
+  height: 24px;
+  margin: 0;
+  border-radius: 12px;
+  background: var(--handle);
+  appearance: none;
+  transition: background 0.15s ease;
+}
+.settings-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  transition: left 0.15s ease;
+}
+.settings-switch:checked {
+  background: var(--accent);
+}
+.settings-switch:checked::after {
+  left: 21px;
+}
+.settings-hint {
+  margin: 0;
+  padding: 0.5rem 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--secondary);
+}
+.settings-row .settings-hint {
+  padding: 0;
+}
+.settings-text,
+.settings-notice,
+.settings-offline {
+  margin: 0.75rem 0 0;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--secondary);
+}
+.settings-notice {
+  color: var(--ink);
+}
+.settings-notice,
+.settings-offline {
+  margin: 0 0 1.5rem;
+}
+.settings-action {
+  width: 100%;
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 0.4rem;
+  background: var(--border);
+  text-align: center;
+  font-size: 0.9rem;
+  font-weight: 500;
+  touch-action: manipulation;
+}
+.settings-action:active {
+  filter: brightness(0.94);
+}
+.settings-action:disabled {
+  opacity: 0.4;
+}
+.settings-action.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.settings-action.everywhere {
+  background: var(--sel);
+  color: var(--accent);
+}
+.settings-form {
+  padding-top: 0.75rem;
+}
+.settings-form input {
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  background: transparent;
+  font: inherit;
   font-size: 16px;
   color: var(--ink);
 }
-.settings-row svg:first-child {
-  color: var(--accent);
-}
-.settings-row span {
-  flex: 1;
-}
-.settings-row svg:last-child {
-  color: var(--secondary);
-}
-.settings-row:active {
-  background: var(--sel);
-}
-.settings-section {
-  margin-top: 26px;
-  max-width: 640px;
-}
-.settings-section h3,
-.about-panel h3 {
-  font-size: 13px;
-  font-family: var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
-  color: var(--secondary);
-  margin: 0 0 6px;
-}
-.settings-section p {
-  margin: 0 0 10px;
-}
-.settings-section button,
-.agents-panel button.danger,
-.security-section button.danger {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-radius: 8px;
-  padding: 7px 14px;
-  font-weight: 500;
-  min-height: 36px;
-}
-.settings-section button.secondary,
-.agents-panel button.secondary {
-  background: transparent;
-  color: var(--ink);
-  border: 1px solid var(--border);
-}
-.settings-section button.danger,
-.agents-panel button.danger,
-.security-section button.danger {
-  background: #c4321f;
-  color: #fff;
-}
-.settings-section [role="status"] {
-  font-size: 14px;
-  color: var(--ink);
-}
-.agents-panel .link-button {
-  background: transparent;
-  color: var(--accent);
-  padding: 0;
-  font-weight: 400;
-}
-.agent-card header {
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.agent-card header > .muted {
-  margin-left: auto;
-}
-.inline-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  flex: 1;
-}
-.inline-form input {
-  font: inherit;
-  color: var(--ink);
-  background: var(--list);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 7px 9px;
-  min-width: 0;
-  flex: 1;
-}
-.devices-section li > span:first-child {
-  display: grid;
-  gap: 2px;
-}
-.devices-section strong {
-  font-weight: 500;
-  color: var(--ink);
-}
-.about-facts {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 4px 16px;
-  margin: 0 0 14px;
-  font-size: 14px;
-}
-.about-facts dt {
-  color: var(--secondary);
-}
-.about-facts dd {
-  margin: 0;
-  font-family: var(--mono);
-  color: var(--ink);
-}
 @media (max-width: 760px) {
-  .settings-section button,
-  .agents-panel button,
-  .security-section button {
-    min-height: 44px;
-  }
   .member-list li {
     flex-wrap: wrap;
+  }
+  .connection-footer {
+    /* Clear of the sheet's handle. */
+    padding-bottom: 28px;
+  }
+  .settings-view .note-surface {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .settings-region:not([hidden]) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .settings-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* The last row can scroll clear of the bar and the floating handle. */
+    padding: 1.5rem 1.25rem calc(var(--bar-height, 0px) + 40px);
+  }
+  .settings-header {
+    padding: 0;
+    border: 0;
+  }
+  .settings-header h2 {
+    margin: 0.5rem 0 1rem;
+  }
+  .settings-header.is-list h2 {
+    margin: 0.25rem 0 1rem;
+    font-size: 27px;
+    font-weight: var(--h1w);
+  }
+  .settings-up {
+    display: flex;
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .settings-up button {
+    /* As tall as a finger without taking the room. */
+    margin: -14px 0 -14px -8px;
+    padding: 14px 8px;
+    font-size: 0.85rem;
+    color: var(--secondary);
+    touch-action: manipulation;
+  }
+  .settings-body {
+    padding: 0;
+  }
+  .settings-input {
+    /* 16px keeps iOS Safari from zooming into the field. */
+    font-size: 16px;
+  }
+  .settings-row-action {
+    min-height: 34px;
+  }
+}
+
+/* ---- A question to answer first (ask.ts, logout.ts) ---- */
+.ask {
+  width: min(360px, calc(100vw - 40px));
+  padding: 20px 22px 22px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--body);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.18);
+  outline: 0;
+  animation: ask-in 0.15s ease;
+}
+.ask::backdrop {
+  background: rgb(0 0 0 / 0.28);
+  animation: ask-in 0.15s ease;
+}
+.ask h2 {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.ask p {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--secondary);
+}
+.ask.leaving,
+.ask.leaving::backdrop {
+  animation: ask-out 0.15s ease forwards;
+}
+@keyframes ask-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ask-out {
+  to {
+    opacity: 0;
+  }
+}
+@media (max-width: 760px) {
+  /* The same sheet the menus use. */
+  .ask {
+    width: 100%;
+    max-width: none;
+    margin: auto 0 0;
+    padding: 22px 20px max(20px, env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 22px 22px 0 0;
+    background: var(--nav);
+    box-shadow: 0 -8px 32px rgb(0 0 0 / 0.22);
+    animation: ask-up 0.28s cubic-bezier(0.2, 0.9, 0.25, 1);
+  }
+  .ask::backdrop {
+    background: rgb(0 0 0 / 0.42);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    animation: ask-in 0.22s ease;
+  }
+  .ask.leaving {
+    animation: ask-down 0.28s cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
+  }
+  .ask .settings-action {
+    min-height: 52px;
+    border-radius: 14px;
+    background: var(--sel);
+    font-size: 1.05rem;
+    font-weight: 600;
+  }
+}
+@keyframes ask-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes ask-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask,
+  .ask::backdrop,
+  .ask.leaving,
+  .ask.leaving::backdrop {
+    animation: none;
   }
 }
 .panel-failure {
@@ -2233,7 +2435,7 @@ ul.member-list {
 }
 .menu-row.danger-text,
 .danger-text {
-  color: #c4321f;
+  color: light-dark(#dc2626, #e05252);
 }
 /* The small menu on wide screens. */
 .action-menu .menu-title {

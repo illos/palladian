@@ -131,7 +131,7 @@ function cachedCopies(page) {
 /** Settings → Account → Sign out, confirmed (a wide window). */
 async function signOut(page) {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Sign out…" }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await page.getByRole("button", { name: "Sign out of this device" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible({
     timeout: 20_000,
@@ -194,12 +194,15 @@ try {
   await shot(page, "account-settings");
   await page.getByRole("button", { name: "Security & devices" }).click();
   await expect(
-    page.getByRole("heading", { name: "Sign-in & security" }),
+    page.getByRole("heading", { name: "Passkeys", exact: true }),
   ).toBeVisible({
     timeout: 20_000,
   });
   await expect(
-    page.getByText(/^(Mac|Windows|This device|Android|iPhone|iPad) · added/),
+    page
+      .getByRole("region", { name: "Passkeys" })
+      .getByRole("listitem")
+      .filter({ hasText: /^(Mac|Windows|This device|Android|iPhone|iPad)/ }),
   ).toBeVisible();
   // The virtual authenticator can complete the autofill request as well as
   // the button's, so a passkey sign-in may leave two sessions here.

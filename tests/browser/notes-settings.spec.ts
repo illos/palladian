@@ -99,7 +99,7 @@ test("Account offers Retry and Sign out while there is no connection", async ({
     page.getByRole("button", { name: "Retry connection" }),
   ).toBeEnabled();
   // Sign out asks first; Cancel leaves the account signed in.
-  await page.getByRole("button", { name: "Sign out…" }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Sign out of this device" }),
   ).toBeVisible();

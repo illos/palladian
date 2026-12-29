@@ -16,7 +16,7 @@ test("a move that takes a note away from someone asks first, and no leaves it", 
     },
   } as unknown as ConvexReactClient;
   const asked: string[][] = [];
-  const answer = (yes: boolean) => (losing: string[]) => {
+  const answer = (yes: boolean) => async (losing: string[]) => {
     asked.push(losing);
     return yes;
   };

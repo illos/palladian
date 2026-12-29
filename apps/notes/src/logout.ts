@@ -16,6 +16,9 @@ export function settleDrafts(
   return new Promise((resolve) => {
     const generation = session.getSnapshot().generation;
     const dialog = document.createElement("dialog");
+    dialog.className = "ask";
+    dialog.tabIndex = -1;
+    dialog.autofocus = true;
     dialog.setAttribute("aria-label", "Unsaved drafts");
     const heading = document.createElement("h2");
     heading.textContent = "Keep your unsaved drafts";
@@ -75,6 +78,7 @@ export function settleDrafts(
     const button = (label: string, action: () => void) => {
       const element = document.createElement("button");
       element.type = "button";
+      element.className = "settings-action";
       element.textContent = label;
       element.addEventListener("click", action);
       dialog.append(element);
@@ -160,9 +164,10 @@ export function settleDrafts(
         });
     });
     confirmExport.hidden = true;
-    button(`Discard drafts and ${leave}`, () => {
+    const discard = button(`Discard drafts and ${leave}`, () => {
       if (current()) finish(true);
     });
+    discard.classList.add("danger-text");
     button("Cancel", () => finish(false));
     dialog.addEventListener("cancel", (event) => {
       event.preventDefault();
