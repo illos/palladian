@@ -37,7 +37,8 @@ textarea:focus-visible {
 }
 .notes-app {
   display: grid;
-  grid-template-columns: 222px 300px minmax(0, 1fr);
+  position: relative;
+  grid-template-columns: 222px var(--list-width, 300px) minmax(0, 1fr);
   height: 100dvh;
   overflow: hidden;
 }
@@ -416,6 +417,50 @@ textarea:focus-visible {
   text-align: left;
   color: var(--accent);
 }
+/* Straddles the line between the list and the note, taking no room. */
+.list-resize {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: calc(222px + var(--list-width, 300px) - 6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 11px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.list-resize span {
+  width: 3px;
+  height: 38px;
+  border-radius: 2px;
+  background: var(--handle);
+  opacity: 0.6;
+  transition:
+    opacity 0.12s ease,
+    background 0.12s ease;
+}
+.list-resize:hover span,
+.list-resize:focus-visible span,
+.list-resize:active span {
+  opacity: 1;
+  background: var(--accent);
+}
+.list-resize:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* Full screen, and a popped-out window: the note alone. */
+.full-note {
+  grid-template-columns: minmax(0, 1fr);
+}
+.full-note > .navigation,
+.full-note > .library {
+  display: none;
+}
 .note-surface {
   min-width: 0;
   height: 100dvh;
@@ -580,6 +625,11 @@ textarea:focus-visible {
   padding: 6px 1.25rem;
   border-bottom: 1px solid var(--border);
   color: var(--secondary);
+  /* Stays in reach down a long note. */
+  position: sticky;
+  z-index: 7;
+  top: 0;
+  background: var(--paper);
 }
 .formatting-toolbar button {
   padding: 3px 5px;
@@ -1008,6 +1058,42 @@ textarea:focus-visible {
   padding: 8px 0 12px;
 }
 
+.menu-field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.75rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+.menu-field input {
+  flex: 1 0 100%;
+  min-width: 0;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  /* 16px keeps iOS Safari from zooming into the field. */
+  font-size: 16px;
+}
+.menu-field button {
+  flex: 1;
+  padding: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--ink);
+  touch-action: manipulation;
+}
+.menu-field button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
 /* ---- The sync dot ---- */
 .sync-dot {
   position: relative;
@@ -1397,6 +1483,8 @@ ul.member-list {
 }
 .panel-dialog select,
 .panel-dialog input,
+.note-page select,
+.note-page input,
 .panel-dialog textarea,
 .stacked-form input,
 .stacked-form textarea,
@@ -2225,20 +2313,155 @@ ul.member-list {
 }
 
 /* ---- Note info ---- */
-.note-info {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 6px 16px;
-  margin: 8px 0 0;
-  font-size: 14px;
+/* ---- Info, Share and History: pages in the note's place ---- */
+.open-note {
+  display: contents;
 }
-.note-info dt {
+.note-page {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 0 1.25rem 3rem;
+  outline: none;
+}
+.page-header {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0 0.75rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--paper);
+}
+.page-header > button {
+  flex-shrink: 0;
+  /* A finger's worth of room without moving the arrow. */
+  margin: -0.6rem -0.75rem -0.75rem -0.75rem;
+  padding: 0.6rem 0.75rem 0.75rem;
+  font-size: 0.85rem;
+  color: var(--secondary);
+  touch-action: manipulation;
+}
+.page-header h2 {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--secondary);
 }
-.note-info dd {
+.page-subject {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.85rem;
+  color: var(--faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note-page > .muted,
+.note-page h3 + .muted {
+  font-size: 0.9rem;
+}
+.note-page h3:not(.history-doc h3),
+.note-page legend {
+  margin: 1.5rem 0 0.5rem;
+  padding: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.note-page legend {
+  margin-top: 0;
+}
+.note-page .share-scope {
+  margin-top: 1rem;
+}
+.note-page .share-scope label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.note-page input[type="radio"] {
+  flex: none;
   margin: 0;
-  color: var(--ink);
+  accent-color: var(--accent);
+}
+.note-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 1rem 0 0;
+}
+.note-info > div {
+  display: flex;
+  gap: 12px;
+  font-size: 0.85rem;
+}
+.note-info dt {
+  flex-shrink: 0;
+  width: 80px;
+  padding-top: 1px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.note-info dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--body);
   overflow-wrap: anywhere;
+}
+
+/* ---- Move to notebook ---- */
+.notebook-picker {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.notebook-picker p {
+  margin: 4px 0.5rem 6px;
+  font-size: 13px;
+  color: var(--secondary);
+}
+.notebook-picker ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.notebook-picker button {
+  width: 100%;
+  overflow: hidden;
+  padding: 9px 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: normal;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  touch-action: manipulation;
+}
+.notebook-picker button:hover:not(:disabled) {
+  background: var(--sel);
+}
+.notebook-picker button:disabled {
+  opacity: 0.5;
+}
+.sheet .notebook-picker p {
+  margin: 4px 0 10px;
+  text-align: center;
+}
+.sheet .notebook-picker button {
+  margin-bottom: 6px;
+  padding: 13px 16px;
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 16px;
 }
 
 @media (max-width: 760px) {

@@ -4,6 +4,7 @@ import type { Id } from "@palladian/notes-backend/dataModel";
 import { docToMarkdown, notesSchema } from "@palladian/notes-core";
 import { parseStoredDoc } from "@palladian/notes-core/document";
 import { DOMSerializer } from "prosemirror-model";
+import { transportError } from "./live";
 
 /**
  * Note actions that need the editor schema or the backend API, loaded only
@@ -71,7 +72,55 @@ export async function createNotebook(
   client: ConvexReactClient,
   name: string,
 ): Promise<string> {
-  return await client.mutation(api.notebooks.create, { name, description: "" });
+  try {
+    return await client.mutation(api.notebooks.create, {
+      name,
+      description: "",
+    });
+  } catch (error) {
+    throw transportError(error);
+  }
+}
+
+export async function renameNotebook(
+  client: ConvexReactClient,
+  notebookId: string,
+  name: string,
+) {
+  try {
+    await client.mutation(api.notebooks.update, {
+      notebookId: notebookId as Id<"notebooks">,
+      name,
+    });
+  } catch (error) {
+    throw transportError(error);
+  }
+}
+
+/**
+ * File a note in another of the person's notebooks. When people would lose
+ * access to it, `agreed` is asked first, with their names. Resolves to whether
+ * it moved.
+ */
+export async function moveNote(
+  client: ConvexReactClient,
+  noteId: string,
+  notebookId: string,
+  agreed: (losing: string[]) => boolean,
+): Promise<boolean> {
+  const move = {
+    noteId: noteId as Id<"notes">,
+    notebookId: notebookId as Id<"notebooks">,
+  };
+  try {
+    const losing = await client.query(api.lifecycle.movePreview, move);
+    if (losing.length && !agreed(losing.map((person) => person.name)))
+      return false;
+    await client.mutation(api.lifecycle.move, move);
+    return true;
+  } catch (error) {
+    throw transportError(error);
+  }
 }
 
 /** Where new notes from All Notes go (owner's notebooks only). */

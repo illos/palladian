@@ -1,107 +1,54 @@
-/* ---- Note history (plan 08, A4): a dialog on wide screens, a full-height
-   sheet on phones. Loaded with the panel. ---- */
-.history-panel {
-  width: min(980px, calc(100vw - 48px));
-  height: min(86dvh, 860px);
-  max-width: none;
-  max-height: none;
-  /* No padding: a click on the dialog itself is a click on the backdrop. */
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--paper);
-  color: var(--body);
-  box-shadow: 0 24px 60px rgb(0 0 0 / 0.18);
-  overflow: hidden;
-}
-.history-panel[open] {
-  display: flex;
-  flex-direction: column;
-}
-.history-panel::backdrop {
-  background: rgb(0 0 0 / 0.28);
-}
-.history-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-  padding: 18px 22px 12px;
-  border-bottom: 1px solid var(--border);
-}
-.history-header h2 {
-  margin: 0;
-  font-size: var(--h2);
-  color: var(--ink);
-}
-.history-note-title {
-  margin: 2px 0 0;
-  font-size: 13px;
-  color: var(--secondary);
-  overflow-wrap: anywhere;
-}
-.history-body {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(240px, 300px) 1fr;
-}
-.history-versions {
-  overflow-y: auto;
-  border-right: 1px solid var(--border);
-  background: var(--list);
-}
+/* ---- Note history (plan 08, A4): a page in the note's place, one step at a
+   time: the versions, then the version. Loaded with the panel. ---- */
 .history-list {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 .history-row {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   width: 100%;
-  padding: 10px 16px;
+  min-height: 2.75rem;
+  padding: 0.75rem 0;
   border-bottom: 1px solid var(--border);
   text-align: left;
   color: var(--body);
-  font-size: 13px;
+  touch-action: manipulation;
 }
 /* Touch screens keep :hover after a tap; only pointers that hover get it. */
 @media (hover: hover) {
   .history-row:hover {
-    background: var(--sel);
+    color: var(--ink);
+    background: var(--list);
   }
 }
-.history-row[aria-pressed="true"] {
-  background: var(--sel);
-  box-shadow: inset 3px 0 0 var(--accent);
+.history-row:active {
+  background: var(--border);
 }
+.history-row time {
+  flex: 1;
+  font-size: 0.9rem;
+}
+.history-row-what,
 .history-row-who {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: 14px;
-  color: var(--ink);
-}
-.history-row-who strong {
-  font-weight: 600;
   overflow: hidden;
+  font-size: 0.8rem;
+  color: var(--secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.history-row time {
-  font-size: 12px;
-  color: var(--secondary);
+.history-row-who {
+  max-width: 160px;
 }
 .history-badge {
   flex: none;
-  padding: 1px 5px;
+  padding: 0.05rem 0.35rem;
   border: 1px solid var(--accent);
-  border-radius: 4px;
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 500;
+  border-radius: 0.25rem;
+  font-size: 0.7rem;
+  font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--accent);
@@ -111,37 +58,30 @@
   color: var(--secondary);
 }
 .history-older {
-  margin: 12px 16px;
-  padding: 7px 14px;
+  margin: 1rem 0;
+  padding: 0.5rem 1rem;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 0.4rem;
+  font-size: 0.88rem;
+  font-weight: 600;
   color: var(--ink);
 }
 .history-empty,
 .history-loading {
-  padding: 16px;
   margin: 0;
-  font-size: 13px;
+  padding: 1.5rem 0;
+  font-size: 0.9rem;
+  text-align: center;
   color: var(--secondary);
-}
-.history-view {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-  overflow-y: auto;
-  padding: 16px 24px 20px;
-}
-.history-back {
-  display: none;
 }
 .history-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 0.5rem;
   margin: 0;
-  font-size: 14px;
+  padding: 0.75rem 0;
+  font-size: 0.85rem;
   color: var(--secondary);
 }
 .history-meta strong {
@@ -149,35 +89,31 @@
   font-weight: 600;
 }
 .history-compare {
-  display: inline-flex;
-  align-self: flex-start;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
+  display: flex;
+  gap: 0.35rem;
+  margin-left: auto;
 }
 .history-compare button {
-  padding: 6px 12px;
-  font-size: 13px;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 600;
   color: var(--secondary);
-}
-.history-compare button + button {
-  border-left: 1px solid var(--border);
+  touch-action: manipulation;
 }
 .history-compare button[aria-pressed="true"] {
-  background: var(--sel);
+  border-color: var(--secondary);
   color: var(--ink);
-  font-weight: 600;
 }
 .history-legend {
-  margin: 0;
-  font-size: 12.5px;
+  margin: 0 0 0.75rem;
+  font-size: 0.8rem;
+  line-height: 1.5;
   color: var(--secondary);
 }
 .history-content {
-  flex: 1;
-}
-.history-content .history-loading {
-  padding: 0;
+  margin-bottom: 1.5rem;
 }
 .history-doc,
 .history-diff {
@@ -205,7 +141,7 @@
 }
 .history-doc > p:first-child,
 .history-doc > h1:first-child {
-  font-size: calc(var(--h1) * 0.8);
+  font-size: var(--h1);
   font-weight: var(--h1w);
   color: var(--ink);
   line-height: 1.15;
@@ -213,10 +149,11 @@
   margin: 0 0 1rem;
 }
 .history-doc h1 {
-  font-size: calc(var(--h1) * 0.8);
+  font-size: var(--h1);
   font-weight: var(--h1w);
   color: var(--ink);
   line-height: 1.15;
+  letter-spacing: -0.015em;
   margin: 1.2em 0 0.4em;
 }
 .history-doc h2 {
@@ -235,6 +172,7 @@
   margin: 0 0 0.55em;
   padding-left: 16px;
   border-left: 2px solid var(--accent);
+  font-size: var(--quote);
   font-style: italic;
   color: var(--secondary);
 }
@@ -271,16 +209,41 @@
 }
 .history-doc ul[data-type="tasks"] {
   list-style: none;
-  padding-left: 0.25em;
+  padding-left: 0;
+}
+/* The editor's checkbox, drawn: a past version has nothing to tick. */
+.history-doc li[data-checked] {
+  position: relative;
+  margin: 0;
+  padding-left: 30px;
 }
 .history-doc li[data-checked]::before {
-  content: "\2610\00a0";
+  content: "";
+  content: "" / "To do:";
+  position: absolute;
+  top: 0.18em;
+  left: 0;
+  width: 19px;
+  height: 19px;
+  border: 1.6px solid var(--faint);
+  border-radius: 6px;
 }
 .history-doc li[data-checked="true"]::before {
-  content: "\2611\00a0";
+  content: "✓";
+  content: "✓" / "Done:";
+  display: grid;
+  place-items: center;
+  border-color: var(--accent);
+  background: var(--accent);
+  font: 700 13px/1 var(--ff);
+  color: var(--on-accent);
 }
 .history-doc li[data-checked] > p {
-  display: inline;
+  margin: 0;
+}
+.history-doc li[data-checked="true"] > * {
+  color: var(--faint);
+  text-decoration: line-through;
 }
 .history-doc a {
   color: var(--accent);
@@ -338,56 +301,8 @@
 }
 
 @media (max-width: 760px) {
-  .history-panel {
-    width: 100%;
-    height: 100dvh;
-    max-height: 100dvh;
-    margin: 0;
-    border: 0;
-    border-radius: 0;
-    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
-  }
-  .history-header {
-    padding: 14px 20px 10px;
-  }
-  .history-header .link-button {
-    min-height: 44px;
-    font-size: 16px;
-  }
-  .history-body {
-    display: flex;
-    flex-direction: column;
-  }
-  .history-versions,
-  .history-view {
-    flex: 1;
-    min-height: 0;
-    border-right: 0;
-  }
-  /* One step at a time: the list, then the version. */
-  .history-panel.has-selection .history-versions,
-  .history-panel:not(.has-selection) .history-view {
-    display: none;
-  }
-  .history-view {
-    padding: 4px 20px 16px;
-  }
-  .history-back {
-    display: inline-flex;
-    align-items: center;
-    align-self: flex-start;
-    gap: 4px;
-    min-height: 44px;
-    font-size: 15px;
-    color: var(--accent);
-  }
-  .history-row {
-    min-height: 60px;
-    padding: 12px 20px;
-  }
   .history-compare button {
-    min-height: 40px;
-    font-size: 14px;
+    min-height: 32px;
   }
   .history-actions button,
   .history-older {

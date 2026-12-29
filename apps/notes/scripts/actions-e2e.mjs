@@ -169,7 +169,7 @@ try {
   await page.waitForURL(app + "/", { timeout: 20_000 });
   await connected(page);
   await dismissPasskeyOffer(page);
-  const archive = await convex(page, "mutation", "notebooks:create", {
+  await convex(page, "mutation", "notebooks:create", {
     name: "Archive",
   });
   const ids = {};
@@ -210,11 +210,11 @@ try {
   step("right-click → Duplicate makes a copy, and the toast opens it");
 
   await page.getByRole("button", { name: "Note info" }).click();
-  const info = page.getByRole("dialog", { name: "Note info" });
+  const info = page.getByRole("region", { name: /^Info of/ });
   await expect(info).toContainText("Created");
   await expect(info).toContainText("You");
   await expect(info.locator("dd").filter({ hasText: /^5$/ })).toHaveCount(1);
-  await info.getByRole("button", { name: "Done" }).click();
+  await info.getByRole("button", { name: "Back to note" }).click();
   step("Info shows the dates, owner and word count");
 
   // The open note's actions use what its editor shows now, including typing
@@ -335,18 +335,16 @@ try {
   await row("Charlie").dragTo(
     page.locator(".navigation").getByRole("button", { name: "Archive" }),
   );
-  const move = page.getByRole("dialog", { name: "Move note" });
-  await expect(move.getByRole("combobox")).toHaveValue(archive, {
+  await expect(page.getByText("Moved to “Archive”")).toBeVisible({
     timeout: 10_000,
   });
-  await move.getByRole("button", { name: "Move" }).click();
   await page
     .locator(".navigation")
     .getByRole("button", { name: "Archive" })
     .click();
   await expect(row("Charlie")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: /^Alpha\b/ })).toHaveCount(0);
-  step("dragging a note onto a notebook opens Move with it chosen");
+  step("dragging a note onto a notebook moves it there");
 
   await page
     .locator(".navigation")
@@ -431,8 +429,9 @@ try {
     phone.locator(`${resting}.trailing`).getByRole("button", { name: "Move" }),
   ).toBeVisible();
   await share.click();
-  await expect(phone.getByRole("dialog", { name: /Share/ })).toBeVisible();
-  await phone.getByRole("button", { name: "Done" }).click();
+  const sharePage = phone.getByRole("region", { name: /^Share of/ });
+  await expect(sharePage).toBeVisible();
+  await sharePage.getByRole("button", { name: /^Back/ }).click();
   step("phone: a short left swipe rests on Move and Share");
 
   at = await center(phoneNote(ids.Echo));

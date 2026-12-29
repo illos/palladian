@@ -12,7 +12,6 @@ import { plainText } from "@palladian/notes-core/projection";
 import { notesSchema } from "@palladian/notes-core/schema";
 import { DOMSerializer, type Node as ProseMirrorNode } from "prosemirror-model";
 import type { VersionCopies } from "./copy-keys";
-import { Icon } from "./Icons";
 import { fileWritesEnabled } from "./file-capability";
 import { timeRange } from "./dates";
 import type { LiveController } from "./live";
@@ -30,6 +29,7 @@ import {
   type Version,
   type VersionPageResult,
 } from "./versions";
+import { PageHeader } from "./NotePage";
 import "./history.css";
 
 /**
@@ -45,7 +45,7 @@ const PAGE = 30;
 
 type Compare = "version" | "previous" | "current";
 const compareLabels: Record<Compare, string> = {
-  version: "Version",
+  version: "Text",
   previous: "vs Previous",
   current: "vs Current",
 };
@@ -60,14 +60,18 @@ type Current = { doc: string; revision: number } | null | undefined;
 export default function HistoryPanel({
   live,
   noteId,
-  title,
+  subject,
+  back,
   connected,
   copies,
   onClose,
 }: {
   live: LiveController;
   noteId: string;
-  title: string;
+  /** The note's title, when it is not the note open behind this page. */
+  subject: string | undefined;
+  /** What the back button of the first step says. */
+  back: string;
   /** Signed in and connected now: creating a note needs the server. */
   connected: boolean;
   copies: VersionCopies;
@@ -77,7 +81,8 @@ export default function HistoryPanel({
     <ConvexProvider client={live.client}>
       <History
         noteId={noteId as Id<"notes">}
-        title={title}
+        subject={subject}
+        back={back}
         connected={connected}
         copies={copies}
         onClose={onClose}
@@ -88,78 +93,62 @@ export default function HistoryPanel({
 
 function History({
   noteId,
-  title,
+  subject,
+  back,
   connected,
   copies,
   onClose,
 }: {
   noteId: Id<"notes">;
-  title: string;
+  subject: string | undefined;
+  back: string;
   connected: boolean;
   copies: VersionCopies;
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    ref.current?.showModal();
-  }, []);
   // The note now: what "vs Current" compares with.
   const current = useQuery(api.notes.content, { noteId });
   const [selected, setSelected] = useState<Version | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  /** How far the list was scrolled when a version took its place. */
+  const place = useRef(0);
+  const surface = () => list.current?.closest(".note-surface");
+  useLayoutEffect(() => {
+    const scroller = surface();
+    if (scroller) scroller.scrollTop = selected ? 0 : place.current;
+  }, [selected]);
   return (
-    <dialog
-      ref={ref}
-      className={selected ? "history-panel has-selection" : "history-panel"}
-      aria-label={`History of ${title}`}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      // The browser may close the dialog itself (a second Escape without a
-      // click in between cannot be cancelled): let App know it closed.
-      onClose={onClose}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <header className="history-header">
-        <div>
-          <h2>History</h2>
-          <p className="history-note-title">{title}</p>
-        </div>
-        <button type="button" className="link-button" onClick={onClose}>
-          Done
-        </button>
-      </header>
-      <div className="history-body">
-        <section className="history-versions" aria-label="Versions">
-          <VersionList
-            noteId={noteId}
-            selected={selected}
-            currentRevision={current?.revision}
-            onSelect={setSelected}
-          />
-        </section>
-        <section className="history-view" aria-label="Selected version">
-          {selected ? (
-            <VersionView
-              key={versionKey(selected) + ":" + selected.revision}
-              noteId={noteId}
-              version={selected}
-              current={current}
-              connected={connected}
-              copies={copies}
-              onBack={() => setSelected(null)}
-            />
-          ) : (
-            <p className="history-empty">
-              Choose a version to read it, compare it, or restore it as a new
-              note.
-            </p>
-          )}
-        </section>
+    <>
+      {/* Kept while a version shows, with the pages it has loaded. */}
+      <div ref={list} hidden={!!selected}>
+        <PageHeader
+          title="History"
+          subject={subject}
+          back={back}
+          onBack={onClose}
+        />
+        <VersionList
+          noteId={noteId}
+          selected={selected}
+          currentRevision={current?.revision}
+          onSelect={(version) => {
+            place.current = surface()?.scrollTop ?? 0;
+            setSelected(version);
+          }}
+        />
       </div>
-    </dialog>
+      {selected && (
+        <VersionView
+          key={versionKey(selected) + ":" + selected.revision}
+          noteId={noteId}
+          version={selected}
+          current={current}
+          connected={connected}
+          copies={copies}
+          onBack={() => setSelected(null)}
+        />
+      )}
+    </>
   );
 }
 
@@ -223,22 +212,20 @@ function VersionList({
             aria-pressed={selectedKey === versionKey(version)}
             onClick={() => onSelect(version)}
           >
-            <span className="history-row-who">
-              <strong>{version.actorName}</strong>
-              {version.actorKind === "agent" && (
-                <span className="history-badge">Agent</span>
-              )}
-              {version.revision === currentRevision && (
-                <span className="history-badge current">Current</span>
-              )}
-            </span>
-            <span className="history-row-what">{kindLabels[version.kind]}</span>
             <time
               dateTime={new Date(version.startedAt).toISOString()}
               title={new Date(version.startedAt).toLocaleString()}
             >
               {timeRange(version.startedAt, version.endedAt)}
             </time>
+            {version.revision === currentRevision && (
+              <span className="history-badge current">Current</span>
+            )}
+            <span className="history-row-what">{kindLabels[version.kind]}</span>
+            <span className="history-row-who">{version.actorName}</span>
+            {version.actorKind === "agent" && (
+              <span className="history-badge">Agent</span>
+            )}
           </button>
         </li>
       ))}
@@ -333,10 +320,20 @@ function VersionView({
 
   return (
     <>
-      <button type="button" className="history-back" onClick={onBack}>
-        <Icon name="back" size={15} />
-        Versions
-      </button>
+      <PageHeader title="Version" back="Back to versions" onBack={onBack}>
+        <div className="history-compare" role="group" aria-label="Show">
+          {(Object.keys(compareLabels) as Compare[]).map((id) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={compare === id}
+              onClick={() => setCompare(id)}
+            >
+              {compareLabels[id]}
+            </button>
+          ))}
+        </div>
+      </PageHeader>
       <p className="history-meta">
         <strong>{version.actorName}</strong>
         {version.actorKind === "agent" && (
@@ -347,18 +344,6 @@ function VersionView({
           {timeRange(version.startedAt, version.endedAt)}
         </span>
       </p>
-      <div className="history-compare" role="group" aria-label="Show">
-        {(Object.keys(compareLabels) as Compare[]).map((id) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={compare === id}
-            onClick={() => setCompare(id)}
-          >
-            {compareLabels[id]}
-          </button>
-        ))}
-      </div>
       {compare !== "version" && (
         <p className="history-legend">
           {compare === "previous" && previousAt === null
