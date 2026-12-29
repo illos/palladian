@@ -90,6 +90,8 @@ export class NoteChannel implements EditorBinding {
   private caughtUp = false;
   private blocked: ChannelStatus | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Whether the latest write of the journal stored it. */
+  private lastWrite: Promise<boolean> = Promise.resolve(true);
   private journalTimer: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
   private journaled: Draft | null = null;
@@ -306,6 +308,9 @@ export class NoteChannel implements EditorBinding {
       this.options.onAccessLost?.(this.noteId);
       return;
     }
+    // The refused typing is not thrown away: keep it on this device.
+    if (code === "trashed" || code === "invalid" || code === "too_large")
+      this.flushJournal();
     if (code === "trashed") {
       this.block(code, "This note is in Trash. Restore it to keep editing.");
       return;
@@ -342,32 +347,38 @@ export class NoteChannel implements EditorBinding {
     if (this.journalTimer) return;
     this.journalTimer = setTimeout(() => {
       this.journalTimer = null;
-      void this.writeJournal();
+      this.lastWrite = this.writeJournal();
     }, JOURNAL_DELAY_MS);
   }
 
   /**
-   * Store typing not yet on this device. False if some of it is only on the
-   * screen: storage failed, or the note was blocked before it was stored.
+   * Store all typing on this device before the page reloads. False if some of
+   * it is only on the screen: storage failed, or access to the note ended
+   * before it was stored.
    */
   async flush(): Promise<boolean> {
-    if (!this.view) return true;
-    const waiting = this.journalTimer !== null;
+    // Without typing of its own this window leaves the stored draft alone: it
+    // may be another window's.
+    if (!this.view || !sendableSteps(this.view.state)) return true;
+    // Typing ends when a note is blocked, so its last write has all of it.
+    if (this.blocked) return !this.journalTimer && (await this.lastWrite);
     if (this.journalTimer) clearTimeout(this.journalTimer);
     this.journalTimer = null;
-    if (this.blocked) return !waiting;
-    return await this.writeJournal();
+    return await (this.lastWrite = this.writeJournal(true));
   }
 
   private flushJournal() {
     if (!this.journalTimer) return;
     clearTimeout(this.journalTimer);
     this.journalTimer = null;
-    void this.writeJournal();
+    this.lastWrite = this.writeJournal();
   }
 
-  /** Persist unconfirmed work, or retire the journal once everything is accepted. */
-  private async writeJournal(): Promise<boolean> {
+  /**
+   * Persist unconfirmed work, or retire the journal once everything is accepted.
+   * `leaving`: the page is about to reload, and this editor with it.
+   */
+  private async writeJournal(leaving = false): Promise<boolean> {
     const view = this.view;
     if (!view || this.blocked?.kind === "blocked") return false;
     const { store, accountId } = this.options;
@@ -383,12 +394,16 @@ export class NoteChannel implements EditorBinding {
           document: JSON.stringify(doc.toJSON()),
           text,
           updatedAt: Date.now(),
-          baseDocument: JSON.stringify(this.confirmed.toJSON()),
-          baseRevision: getVersion(view.state),
-          steps: sendable
-            ? sendable.steps.map((s) => JSON.stringify(s.toJSON()))
-            : [],
-          clientId: this.clientId,
+          // A note the server has not confirmed yet goes on as a plain local
+          // draft after a reload: open for editing, and sent when connected.
+          ...(leaving && !this.created
+            ? {}
+            : {
+                baseDocument: JSON.stringify(this.confirmed.toJSON()),
+                baseRevision: getVersion(view.state),
+                steps: sendable.steps.map((s) => JSON.stringify(s.toJSON())),
+                clientId: this.clientId,
+              }),
           created: this.created,
           ...(this.options.notebookId
             ? { notebookId: this.options.notebookId }
