@@ -16,6 +16,7 @@ import {
   platformPasskeys,
   unlockName,
 } from "./passkeys";
+import { Wordmark } from "./Wordmark";
 
 type Connection = ReturnType<typeof createAuthService>;
 type View = "sign-in" | "forgot" | "sent";
@@ -132,7 +133,7 @@ export function SignIn({
     return (
       <div className="auth-screen">
         <div className="auth-card">
-          <div className="wordmark">palladian</div>
+          <Wordmark />
           <p className="muted">Opening…</p>
         </div>
       </div>
@@ -329,7 +330,7 @@ export function SignIn({
     return (
       <div className="auth-screen">
         <main className="auth-card" aria-labelledby="auth-title">
-          <div className="wordmark">palladian</div>
+          <Wordmark />
           <h1 id="auth-title">
             {view === "sign-in" ? "Sign in" : "Reset your password"}
           </h1>
@@ -420,7 +421,7 @@ function PasskeyOffer({
           </h2>
           <p className="muted">
             A passkey replaces your password on this device. You can manage
-            passkeys in Settings → Account.
+            passkeys in Settings → Security & devices.
           </p>
           <div className="button-row">
             <button

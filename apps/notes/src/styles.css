@@ -1693,7 +1693,8 @@ ul.member-list {
 .auth-screen {
   position: fixed;
   inset: 0;
-  z-index: 30;
+  /* Over everything of the notes, the phone's sheets and handle included. */
+  z-index: 400;
   display: grid;
   place-items: center;
   overflow-y: auto;
@@ -1735,7 +1736,8 @@ ul.member-list {
   border-radius: 14px;
   padding: 16px 18px 18px;
   box-shadow: 0 16px 40px rgb(0 0 0 / 0.16);
-  z-index: 20;
+  /* Above the touch area of the phone's sheet handle. */
+  z-index: 61;
 }
 .reconnect header {
   display: flex;
@@ -1755,7 +1757,7 @@ ul.member-list {
   position: fixed;
   right: 18px;
   bottom: 18px;
-  z-index: 20;
+  z-index: 61;
   background: var(--accent);
   color: var(--on-accent);
   border-radius: 999px;
@@ -1768,14 +1770,14 @@ ul.member-list {
     border-radius: 14px;
     padding: 22px 20px 22px;
   }
-  /* Stay above the mobile tab bar. */
+  /* Above the bar at the bottom and the sheet's handle. */
   .sign-in-layer .reconnect,
   .sign-in-layer .auth-toast,
   .auth-pill {
     right: 12px;
     left: 12px;
     width: auto;
-    bottom: calc(env(safe-area-inset-bottom) + 76px);
+    bottom: calc(var(--bar-height, 0px) + 28px);
   }
   .auth-pill {
     left: auto;

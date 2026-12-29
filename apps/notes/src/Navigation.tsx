@@ -1,6 +1,7 @@
 import { useState, type DragEvent } from "react";
 import { Icon } from "./Icons";
 import { NotebookNavItem } from "./NotebookNav";
+import { Wordmark } from "./Wordmark";
 
 type Anchor = { x: number; y: number };
 /** What the list shows: All Notes, Trash, Settings or a notebook's ID. */
@@ -57,12 +58,7 @@ export function Navigation({
   const all = current.kind === "all";
   return (
     <>
-      {!phone && (
-        <div className="wordmark">
-          <span className="brand-glyph">π</span>
-          palladian
-        </div>
-      )}
+      {!phone && <Wordmark />}
       <p className="nav-label">Notebooks</p>
       <div className="nav-list">
         <NotebookNavItem

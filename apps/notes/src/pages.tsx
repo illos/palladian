@@ -7,6 +7,7 @@ import { liveStateSource, type LiveBox } from "./liveBox";
 import type { SessionController } from "./session";
 import { PasswordInput, SignIn } from "./SignIn";
 import { signInAfter, started } from "./sign-in-flow";
+import { Wordmark } from "./Wordmark";
 
 type Connection = ReturnType<typeof createAuthService>;
 interface PageProps {
@@ -32,7 +33,7 @@ function Page({
   return (
     <main className="standalone-page">
       <div className="standalone-card">
-        <div className="wordmark">palladian</div>
+        <Wordmark />
         <h1>{title}</h1>
         {children}
       </div>
