@@ -1075,7 +1075,7 @@ test("signing out clears the attachment bytes in memory", async ({
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   if (info.project.name.includes("mobile"))
     await page.getByRole("button", { name: "Account", exact: true }).click();
-  await page.getByRole("button", { name: "Sign out…" }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await page.getByRole("button", { name: "Sign out of this device" }).click();
   await expect.poll(() => cachedObjects(page)).toEqual([]);
 });

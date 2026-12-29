@@ -362,8 +362,11 @@ try {
   await expect(page.getByText(/deleted forever after 30 days/)).toBeVisible();
   await shot(page, "desktop-trash");
   await expect(row("Delta")).toBeVisible({ timeout: 20_000 });
-  page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "Empty Trash" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Delete forever" })
+    .click();
   await expect(page.getByText("Deleted 1 note forever")).toBeVisible({
     timeout: 20_000,
   });

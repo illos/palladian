@@ -106,7 +106,7 @@ export async function moveNote(
   client: ConvexReactClient,
   noteId: string,
   notebookId: string,
-  agreed: (losing: string[]) => boolean,
+  agreed: (losing: string[]) => Promise<boolean>,
 ): Promise<boolean> {
   const move = {
     noteId: noteId as Id<"notes">,
@@ -114,7 +114,7 @@ export async function moveNote(
   };
   try {
     const losing = await client.query(api.lifecycle.movePreview, move);
-    if (losing.length && !agreed(losing.map((person) => person.name)))
+    if (losing.length && !(await agreed(losing.map((person) => person.name))))
       return false;
     await client.mutation(api.lifecycle.move, move);
     return true;
